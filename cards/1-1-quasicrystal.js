@@ -49,8 +49,14 @@
     const slider = $('#slope'), out = $('#slope-out'), status = $('#line-status');
     const presetBox = $('#slope-presets'), readout = $('#line-readout');
     const arrowBtn = $('#line-arrow-btn'), countBtn = $('#line-count-btn');
+    const playBtn = $('#line-play'), restartBtn = $('#line-restart');
+    const speedBtns = $$('#line-speed [data-speed]'), walkOut = $('#walk-readout');
     const STEPS = 300;              // 아래 띠에 보이는 칸 수
-    const MAX_P = STEPS / 4;        // 4번 이상 되풀이돼야 '되풀이'로 본다
+    const MAX_P = STEPS / 4;        // 처음 화면: 4번 이상 되풀이돼야 '되풀이'로 본다
+    const KEEP = 512;               // 이어 그리기에서 기억해 두는 최근 칸 수
+    const BINS = 480;               // 높이 막대를 나눈 칸 수
+    const MAX_N = 1e7;              // 이어 그리기를 멈추는 칸 수(계산 정밀도 때문)
+    const fmt = n => n.toLocaleString('ko-KR');
 
     const presets = [
       { label: '1/2', v: 1 / 2 },
@@ -62,43 +68,48 @@
       { label: '0.414… (√2−1)', short: '0.414…', v: Math.SQRT2 - 1 }
     ];
 
-    const st = { m: 0.5, preset: presets[0], arrow: false, count: false };
+    const st = { m: 0.5, preset: presets[0], arrow: false, count: false, speed: 5, playing: false };
+    let wk = null;    // 이어 그리기 상태(null이면 처음 화면)
+    let cam = null;   // 이어 그리기 화면이 보고 있는 곳
 
     presets.forEach(p => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'chip';
       b.textContent = p.label;
-      b.addEventListener('click', () => {
-        st.m = p.v; st.preset = p;
-        slider.value = p.v.toFixed(3);
-        draw();
-      });
+      b.addEventListener('click', () => { slider.value = p.v.toFixed(3); setSlope(p.v, p); });
       p.el = b;
       presetBox.appendChild(b);
     });
+    slider.addEventListener('input', () => setSlope(parseFloat(slider.value), null));
 
-    slider.addEventListener('input', () => {
-      st.m = parseFloat(slider.value);
-      st.preset = null;
+    function setSlope(m, preset) {
+      st.m = m; st.preset = preset;
+      // 이어 그리는 중이면 새 기울기로 처음부터 다시, 멈춰 있었으면 처음 화면으로
+      if (wk) { wk = st.playing ? newWalker(m) : null; cam = null; }
       draw();
-    });
+    }
 
     arrowBtn.addEventListener('click', () => { st.arrow = !st.arrow; draw(); });
     countBtn.addEventListener('click', () => { st.count = !st.count; draw(); });
 
-    // 띠 안의 격자점을 따라 한 칸씩 걷는다(가로 = L, 세로 = S)
-    function build(m) {
+    /* ── 계산 ── */
+    function geom(m) {
       const th = Math.atan(m), s = Math.sin(th), c = Math.cos(th), w = s + c;
-      const C = -0.37 * w;                 // 띠의 아래 경계(값은 경계에 격자점이 딱 걸리지 않게 고른 것)
-      let x = 0, y = Math.ceil(C / c);
+      const C = -0.37 * w;          // 띠의 아래 경계(경계에 격자점이 딱 걸리지 않게 고른 값)
+      return { m, s, c, w, C, y0: Math.ceil(C / c) };
+    }
+
+    // 처음 화면: 띠 안의 격자점을 따라 300칸 걷는다(가로 = L, 세로 = S)
+    function build(m) {
+      const g = geom(m);
+      let x = 0, y = g.y0;
       const pts = [[x, y]], steps = [];
       for (let i = 0; i < STEPS; i++) {
-        const t = -s * x + c * y;
-        if (t >= C + s) { x++; steps.push(0); } else { y++; steps.push(1); }
+        if (-g.s * x + g.c * y >= g.C + g.s) { x++; steps.push(0); } else { y++; steps.push(1); }
         pts.push([x, y]);
       }
-      return { th, s, c, w, C, pts, steps };
+      return Object.assign(g, { pts, steps });
     }
 
     function smallestPeriod(a, maxP) {
@@ -110,111 +121,207 @@
       return 0;
     }
 
-    function drawLattice(d, P) {
+    // 이어 그리기: 한 칸씩 끝없이 걷는다. 점의 '띠 안 높이' h가 다음 걸음을 정한다.
+    function newWalker(m) {
+      const g = geom(m);
+      const w = Object.assign(g, {
+        x: 0, y: g.y0, n: 0, nL: 0, acc: 0,
+        best: Infinity, rec: [], recD: 0, period: 0,
+        px: new Float64Array(KEEP), py: new Float64Array(KEEP), ps: new Int8Array(KEEP),
+        bins: new Uint32Array(BINS)
+      });
+      w.h0 = w.h = g.c * g.y0 - g.C;
+      w.py[0] = g.y0;
+      w.bins[binOf(w, w.h)]++;
+      return w;
+    }
+    const binOf = (w, h) => clamp(Math.floor(h / w.w * BINS), 0, BINS - 1);
+
+    function stepWalker(w) {
+      let k;
+      if (-w.s * w.x + w.c * w.y >= w.C + w.s) { w.x++; w.nL++; k = 0; } else { w.y++; k = 1; }
+      w.n++;
+      const r = w.n % KEEP;
+      w.px[r] = w.x; w.py[r] = w.y; w.ps[r] = k;
+      w.h = w.c * w.y - w.s * w.x - w.C;
+      w.bins[binOf(w, w.h)]++;
+      if (!w.period) {
+        const d = Math.abs(w.h - w.h0);
+        if (d < 1e-9) w.period = w.n;                         // 처음 높이로 딱 돌아왔다 → 여기서부터 되풀이
+        else if (d < w.best - 1e-12) { w.best = d; w.rec.push(w.n); w.recD = d; }
+      }
+    }
+
+    // 최근 count칸(점 count+1개, 걸음 count개)
+    function recent(w, count) {
+      const k = Math.min(count, w.n, KEEP - 1), first = w.n - k;
+      const pts = [], steps = [];
+      for (let i = first; i <= w.n; i++) {
+        const r = i % KEEP;
+        pts.push([w.px[r], w.py[r]]);
+        if (i > first) steps.push(w.ps[r]);
+      }
+      return { pts, steps, first };
+    }
+    const pointAt = (w, i) => [w.px[i % KEEP], w.py[i % KEEP]];
+
+    /* ── 그리기 ── */
+    function layout(W, H) {
+      const u = Math.max(Math.min(W / 21.5, H / 12.6), Math.min(20, W / 12));   // 좁은 화면에서도 점이 너무 작지 않게
+      const ox = u * 0.9, oy = H - u * 0.9;
+      return { u, ox, oy, X: (W - ox) / u, Y: oy / u };
+    }
+
+    // 지금 점이 화면 오른쪽 60% 자리에 오고, 띠가 화면 가운데를 지나게
+    function camTarget(w, L) {
+      const kc = w.C + w.w / 2;
+      const ax = w.x - 0.6 * L.X;
+      return [ax, (kc + w.s * (ax + L.X / 2)) / w.c - L.Y / 2];
+    }
+
+    function drawLattice(g, pts, steps, opt) {
       const { ctx, w: W, h: H } = fitCanvas(cv);
       ctx.fillStyle = SCREEN;
       ctx.fillRect(0, 0, W, H);
-      // 좁은 화면에서는 칸을 덜 보여 주더라도 점이 너무 작아지지 않게
-      const u = Math.max(Math.min(W / 21.5, H / 12.6), Math.min(20, W / 12));
-      const ox = u * 0.9, oy = H - u * 0.9;
-      const X = (W - ox) / u, Y = oy / u;
-      const S = (x, y) => [ox + x * u, oy - y * u];
-      const vis = (x, y) => x <= X + 0.3 && y <= Y + 0.3 && x >= -0.5 && y >= -0.5;
+      const L = layout(W, H), u = L.u;
+      const ax = opt.ax || 0, ay = opt.ay || 0;
+      const S = (x, y) => [L.ox + (x - ax) * u, L.oy - (y - ay) * u];
+      const vis = (x, y) => x - ax >= -1 && x - ax <= L.X + 0.6 && y - ay >= -1 && y - ay <= L.Y + 0.6;
 
       // 격자점
       ctx.fillStyle = 'rgba(233,236,245,.2)';
       const r0 = Math.max(1.3, u * 0.05);
-      for (let i = 0; i <= Math.floor(X); i++) {
-        for (let j = 0; j <= Math.floor(Y); j++) {
+      for (let i = Math.ceil(ax - 1); i <= ax + L.X + 1; i++) {
+        for (let j = Math.ceil(ay - 1); j <= ay + L.Y + 1; j++) {
           const [px, py] = S(i, j);
           ctx.beginPath(); ctx.arc(px, py, r0, 0, TAU); ctx.fill();
         }
       }
 
       // 띠: -s·x + c·y 가 [C, C+w) 인 곳
-      const yAt = (x, k) => (k + d.s * x) / d.c;
-      const xa = -1, xb = X + 1;
+      const yAt = (x, k) => (k + g.s * x) / g.c;
+      const xa = ax - 1, xb = ax + L.X + 1;
       ctx.beginPath();
-      ctx.moveTo(...S(xa, yAt(xa, d.C)));
-      ctx.lineTo(...S(xb, yAt(xb, d.C)));
-      ctx.lineTo(...S(xb, yAt(xb, d.C + d.w)));
-      ctx.lineTo(...S(xa, yAt(xa, d.C + d.w)));
+      ctx.moveTo(...S(xa, yAt(xa, g.C)));
+      ctx.lineTo(...S(xb, yAt(xb, g.C)));
+      ctx.lineTo(...S(xb, yAt(xb, g.C + g.w)));
+      ctx.lineTo(...S(xa, yAt(xa, g.C + g.w)));
       ctx.closePath();
       ctx.fillStyle = 'rgba(255,212,59,.08)';
       ctx.fill();
       ctx.setLineDash([5, 5]);
       ctx.strokeStyle = 'rgba(255,212,59,.4)';
       ctx.lineWidth = 1;
-      for (const k of [d.C, d.C + d.w]) {
+      for (const k of [g.C, g.C + g.w]) {
         ctx.beginPath(); ctx.moveTo(...S(xa, yAt(xa, k))); ctx.lineTo(...S(xb, yAt(xb, k))); ctx.stroke();
       }
       ctx.setLineDash([]);
 
       // 원자를 떨어뜨릴 직선(띠 가운데)
-      const kc = d.C + d.w / 2;
+      const kc = g.C + g.w / 2;
       ctx.strokeStyle = 'rgba(233,236,245,.55)';
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(...S(xa, yAt(xa, kc))); ctx.lineTo(...S(xb, yAt(xb, kc))); ctx.stroke();
 
       const foot = ([x, y]) => {
-        const t = -d.s * x + d.c * y - kc;
-        return [x + t * d.s, y - t * d.c];
+        const t = -g.s * x + g.c * y - kc;
+        return [x + t * g.s, y - t * g.c];
       };
-
-      // 보이는 점까지만
-      let last = 0;
-      while (last < d.pts.length - 1 && vis(...d.pts[last + 1])) last++;
+      const segVis = i => vis(...pts[i]) || vis(...pts[i + 1]);
 
       // 떨어뜨리는 선
       ctx.setLineDash([2, 3]);
       ctx.strokeStyle = 'rgba(233,236,245,.35)';
       ctx.lineWidth = 1;
-      for (let i = 0; i <= last; i++) {
-        const p = d.pts[i], f = foot(p);
-        ctx.beginPath(); ctx.moveTo(...S(...p)); ctx.lineTo(...S(...f)); ctx.stroke();
+      for (const p of pts) {
+        if (!vis(...p)) continue;
+        ctx.beginPath(); ctx.moveTo(...S(...p)); ctx.lineTo(...S(...foot(p))); ctx.stroke();
       }
       ctx.setLineDash([]);
 
       // 직선 위 원자 사이 간격(색)
       ctx.lineCap = 'butt';
       ctx.lineWidth = Math.max(4, u * 0.16);
-      for (let i = 0; i < last; i++) {
-        ctx.strokeStyle = d.steps[i] === 0 ? COL_L : COL_S;
-        ctx.beginPath(); ctx.moveTo(...S(...foot(d.pts[i]))); ctx.lineTo(...S(...foot(d.pts[i + 1]))); ctx.stroke();
+      for (let i = 0; i < steps.length; i++) {
+        if (!segVis(i)) continue;
+        ctx.strokeStyle = steps[i] === 0 ? COL_L : COL_S;
+        ctx.beginPath(); ctx.moveTo(...S(...foot(pts[i]))); ctx.lineTo(...S(...foot(pts[i + 1]))); ctx.stroke();
       }
 
       // 계단(격자 위의 길)
       ctx.lineWidth = Math.max(2, u * 0.08);
       ctx.lineCap = 'round';
-      for (let i = 0; i < last; i++) {
-        ctx.strokeStyle = d.steps[i] === 0 ? 'rgba(255,169,77,.75)' : 'rgba(116,192,252,.75)';
-        ctx.beginPath(); ctx.moveTo(...S(...d.pts[i])); ctx.lineTo(...S(...d.pts[i + 1])); ctx.stroke();
+      for (let i = 0; i < steps.length; i++) {
+        if (!segVis(i)) continue;
+        ctx.strokeStyle = steps[i] === 0 ? 'rgba(255,169,77,.75)' : 'rgba(116,192,252,.75)';
+        ctx.beginPath(); ctx.moveTo(...S(...pts[i])); ctx.lineTo(...S(...pts[i + 1])); ctx.stroke();
       }
 
       // 띠 안의 격자점과 직선 위 원자
-      for (let i = 0; i <= last; i++) {
+      for (const p of pts) {
+        if (!vis(...p)) continue;
         ctx.fillStyle = '#ffffff';
-        ctx.beginPath(); ctx.arc(...S(...d.pts[i]), Math.max(3, u * 0.12), 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(...S(...p), Math.max(3, u * 0.12), 0, TAU); ctx.fill();
         ctx.fillStyle = '#e9ecf5';
-        ctx.beginPath(); ctx.arc(...S(...foot(d.pts[i])), Math.max(2.5, u * 0.09), 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(...S(...foot(p)), Math.max(2.5, u * 0.09), 0, TAU); ctx.fill();
+      }
+
+      // 이어 그리기: 지금 점과, 그 점의 띠 안 높이
+      if (opt.walker) {
+        const p = pts[pts.length - 1], h = -g.s * p[0] + g.c * p[1] - g.C;
+        const f = [p[0] + g.s * h, p[1] - g.c * h];
+        ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(...S(...p)); ctx.lineTo(...S(...f)); ctx.stroke();
+        ctx.beginPath(); ctx.arc(...S(...p), Math.max(7, u * 0.26), 0, TAU); ctx.stroke();
       }
 
       // 똑같아지는 화살표
-      if (st.arrow && P) {
-        const a = d.pts[0], b = d.pts[P];
-        const nx = b[0] - a[0], ny = b[1] - a[1];
-        if (vis(...b)) {
+      if (opt.arrow) {
+        const { a, b } = opt.arrow, nx = b[0] - a[0], ny = b[1] - a[1];
+        if (vis(...a) && vis(...b)) {
           arrow(ctx, S(...a), S(...b), '#ffd43b', Math.max(2.5, u * 0.09));
           const [mx, my] = S((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
           pill(ctx, '가로 ' + nx + ', 세로 ' + ny, mx + 14, my + 26);
         } else {
           label(ctx, '화살표(가로 ' + nx + ', 세로 ' + ny + ')가 화면보다 길어요', 12, 22, { color: '#ffd43b', weight: 700, size: 13 });
         }
-      } else if (st.arrow) {
-        label(ctx, '처음과 똑같아지는 화살표를 찾지 못했어요', 12, 22, { color: '#ffd43b', weight: 700, size: 13 });
+      } else if (opt.arrowMsg) {
+        label(ctx, opt.arrowMsg, 12, 22, { color: '#ffd43b', weight: 700, size: 13 });
       }
 
-      label(ctx, '정사각형 격자', W - 10, 20, { align: 'right', size: 12, color: 'rgba(233,236,245,.5)' });
+      if (opt.walker) drawBar(ctx, W, H, opt.walker);
+      else label(ctx, '정사각형 격자', W - 10, 20, { align: 'right', size: 12, color: 'rgba(233,236,245,.5)' });
+    }
+
+    // 오른쪽 막대: 점이 놓였던 '띠 안 높이'를 모두 쌓아 보여 준다
+    function drawBar(ctx, W, H, w) {
+      const bw = 20, bx = W - bw - 14, top = 44, bot = H - 18, span = bot - top;
+      ctx.fillStyle = 'rgba(11,16,32,.9)';
+      ctx.strokeStyle = 'rgba(255,255,255,.12)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      const px0 = bx - 44, pw = W - px0 - 4;
+      if (ctx.roundRect) ctx.roundRect(px0, 6, pw, H - 12, 10); else ctx.rect(px0, 6, pw, H - 12);
+      ctx.fill(); ctx.stroke();
+      label(ctx, '띠 안', px0 + pw / 2, 22, { align: 'center', size: 11.5, weight: 700, color: 'rgba(233,236,245,.75)' });
+      label(ctx, '높이', px0 + pw / 2, 36, { align: 'center', size: 11.5, weight: 700, color: 'rgba(233,236,245,.75)' });
+      ctx.fillStyle = 'rgba(255,212,59,.1)';
+      ctx.fillRect(bx, top, bw, span);
+      ctx.strokeStyle = 'rgba(255,212,59,.45)';
+      ctx.strokeRect(bx + 0.5, top + 0.5, bw - 1, span - 1);
+      // 지금까지 놓였던 높이
+      ctx.fillStyle = 'rgba(150,205,255,.95)';
+      const hh = span / BINS;
+      for (let b = 0; b < BINS; b++) if (w.bins[b]) ctx.fillRect(bx, bot - (b + 1) * hh, bw, Math.max(2, hh));
+      // 처음 높이(노란 선)
+      const y0 = bot - w.h0 / w.w * span;
+      ctx.fillStyle = '#ffd43b';
+      ctx.fillRect(bx - 6, y0 - 1.5, bw + 12, 3);
+      label(ctx, '처음', bx - 9, y0 + 4, { align: 'right', size: 11, weight: 800, color: '#ffd43b' });
+      // 지금 높이(흰 세모)
+      const yh = bot - w.h / w.w * span;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.moveTo(bx + bw + 2, yh); ctx.lineTo(bx + bw + 9, yh - 5); ctx.lineTo(bx + bw + 9, yh + 5); ctx.closePath(); ctx.fill();
     }
 
     // 어두운 바탕을 깐 글씨(선 위에 올라가도 읽히게)
@@ -241,31 +348,36 @@
       ctx.closePath(); ctx.fill();
     }
 
-    function drawChain(d, P) {
+    // steps: 오래된 것 → 새 것, idx0: steps[0]이 몇 번째 칸인지(1부터)
+    function drawChain(g, steps, idx0, P, opt) {
       const { ctx, w: W, h: H } = fitCanvas(cv2);
       ctx.fillStyle = SCREEN;
       ctx.fillRect(0, 0, W, H);
       const pad = 14;
+      const band = gi => P && Math.floor((gi - 1) / P) % 2 === 0;   // 되풀이 덩어리마다 번갈아 바탕
 
-      // 윗줄: 원자 줄(앞부분 크게)
-      const U = clamp(W / 16, 22, 54);
-      const y1 = 44;
-      let x = pad + 6, i = 0;
-      const atoms = [x];
-      while (i < d.steps.length) {
-        const len = (d.steps[i] === 0 ? d.c : d.s) * U;
-        if (x + len > W - pad - 6) break;
-        x += len; i++;
-        atoms.push(x);
+      // 윗줄: 원자 줄(크게). 처음 화면은 맨 앞부터, 이어 그리기는 가장 최근 것까지
+      const U = clamp(W / 16, 22, 54), y1 = 44, room = W - 2 * pad - 12;
+      const len = k => (k === 0 ? g.c : g.s) * U;
+      let a0 = 0, a1 = 0, used = 0;
+      if (opt.newest) {
+        a1 = steps.length; a0 = a1;
+        while (a0 > 0 && used + len(steps[a0 - 1]) <= room) { used += len(steps[a0 - 1]); a0--; }
+      } else {
+        while (a1 < steps.length && used + len(steps[a1]) <= room) { used += len(steps[a1]); a1++; }
       }
-      // 되풀이 덩어리마다 번갈아 바탕을 깐다
-      if (P) {
-        for (let b = 0; b * P < atoms.length - 1; b += 2) {
-          const xa = atoms[b * P], xb = atoms[Math.min((b + 1) * P, atoms.length - 1)];
-          ctx.fillStyle = 'rgba(255,212,59,.13)';
-          ctx.fillRect(xa, y1 - 18, xb - xa, 46);
-        }
-        if (P < atoms.length) {
+      const atoms = [pad + 6];
+      for (let k = a0; k < a1; k++) atoms.push(atoms[atoms.length - 1] + len(steps[k]));
+      for (let k = a0; k < a1; k++) {
+        if (!band(idx0 + k)) continue;
+        ctx.fillStyle = 'rgba(255,212,59,.13)';
+        ctx.fillRect(atoms[k - a0], y1 - 18, atoms[k - a0 + 1] - atoms[k - a0], 46);
+      }
+      if (opt.newest) {
+        if (a1 > a0) label(ctx, fmt(idx0 + a0) + '~' + fmt(idx0 + a1 - 1) + '칸째', pad, 13, { size: 11.5, weight: 700, color: 'rgba(233,236,245,.6)' });
+        if (P) label(ctx, '한 덩어리 ' + fmt(P) + '칸', W - pad, 13, { align: 'right', color: '#ffd43b', weight: 800, size: 12 });
+      } else if (P) {
+        if (P <= a1) {
           ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2;
           const xa = atoms[0], xb = atoms[P];
           ctx.beginPath(); ctx.moveTo(xa, 22); ctx.lineTo(xb, 22); ctx.moveTo(xa, 18); ctx.lineTo(xa, 26); ctx.moveTo(xb, 18); ctx.lineTo(xb, 26); ctx.stroke();
@@ -276,66 +388,147 @@
       }
       ctx.lineWidth = 5;
       ctx.lineCap = 'butt';
-      for (let k = 0; k < atoms.length - 1; k++) {
-        const col = d.steps[k] === 0 ? COL_L : COL_S;
+      for (let k = a0; k < a1; k++) {
+        const col = steps[k] === 0 ? COL_L : COL_S, xa = atoms[k - a0], xb = atoms[k - a0 + 1];
         ctx.strokeStyle = col;
-        ctx.beginPath(); ctx.moveTo(atoms[k], y1); ctx.lineTo(atoms[k + 1], y1); ctx.stroke();
-        label(ctx, d.steps[k] === 0 ? 'L' : 'S', (atoms[k] + atoms[k + 1]) / 2, y1 + 22, { align: 'center', size: 11.5, weight: 800, color: col });
+        ctx.beginPath(); ctx.moveTo(xa, y1); ctx.lineTo(xb, y1); ctx.stroke();
+        label(ctx, steps[k] === 0 ? 'L' : 'S', (xa + xb) / 2, y1 + 22, { align: 'center', size: 11.5, weight: 800, color: col });
       }
-      for (const ax of atoms) {
-        const g = ctx.createRadialGradient(ax - 2, y1 - 2, 1, ax, y1, 7);
-        g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#8d97b5');
-        ctx.fillStyle = g;
+      atoms.forEach((ax, i) => {
+        const g2 = ctx.createRadialGradient(ax - 2, y1 - 2, 1, ax, y1, 7);
+        g2.addColorStop(0, '#ffffff'); g2.addColorStop(1, '#8d97b5');
+        ctx.fillStyle = g2;
         ctx.beginPath(); ctx.arc(ax, y1, 6, 0, TAU); ctx.fill();
-      }
+        if (opt.newest && i === atoms.length - 1) {
+          ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(ax, y1, 10, 0, TAU); ctx.stroke();
+        }
+      });
 
       // 아랫줄: 300칸 띠
-      const by = H - 58, bh = 28;
-      const bw = (W - 2 * pad) / STEPS;
-      if (P) {
-        for (let b = 0; b * P < STEPS; b++) {
-          if (b % 2) continue;
-          ctx.fillStyle = 'rgba(255,212,59,.13)';
-          ctx.fillRect(pad + b * P * bw, by - 4, Math.min(P, STEPS - b * P) * bw, bh + 8);
-        }
+      const by = H - 58, bh = 28, bw = (W - 2 * pad) / STEPS;
+      for (let k = 0; k < steps.length; k++) {
+        if (!band(idx0 + k)) continue;
+        ctx.fillStyle = 'rgba(255,212,59,.13)';
+        ctx.fillRect(pad + k * bw, by - 4, bw + 0.3, bh + 8);
       }
-      for (let k = 0; k < STEPS; k++) {
-        ctx.fillStyle = d.steps[k] === 0 ? COL_L : COL_S;
+      for (let k = 0; k < steps.length; k++) {
+        ctx.fillStyle = steps[k] === 0 ? COL_L : COL_S;
         ctx.fillRect(pad + k * bw, by, Math.max(0.8, bw - 0.25), bh);
       }
-      label(ctx, '처음부터 ' + STEPS + '칸', pad, H - 12, { size: 11.5, color: 'rgba(233,236,245,.55)' });
+      label(ctx, opt.caption, pad, H - 12, { size: 11.5, color: 'rgba(233,236,245,.55)' });
       label(ctx, 'L 긴 간격', W - pad - 70, H - 12, { size: 11.5, weight: 800, color: COL_L, align: 'right' });
       label(ctx, 'S 짧은 간격', W - pad, H - 12, { size: 11.5, weight: 800, color: COL_S, align: 'right' });
     }
 
-    function draw() {
+    function drawStatic() {
       const d = build(st.m);
       const P = smallestPeriod(d.steps, MAX_P);
       const nL = d.steps.filter(v => v === 0).length, nS = STEPS - nL;
-
-      out.textContent = st.preset ? (st.preset.short || st.preset.label) : st.m.toFixed(3);
-      presets.forEach(p => p.el.setAttribute('aria-pressed', String(st.preset === p)));
-      arrowBtn.setAttribute('aria-pressed', String(st.arrow));
-      countBtn.setAttribute('aria-pressed', String(st.count));
-
       if (P) {
         let a = 0;
         for (let i = 0; i < P; i++) if (d.steps[i] === 0) a++;
         status.innerHTML = '<strong>' + P + '칸마다</strong> 똑같은 줄이 되풀이돼요. (긴 간격 ' + a + '개 + 짧은 간격 ' + (P - a) + '개)';
       } else {
-        status.innerHTML = '처음 ' + STEPS + '칸 안에서는 <strong>되풀이되는 덩어리를 찾지 못했어요.</strong>';
+        status.innerHTML = '처음 ' + STEPS + '칸 안에서는 <strong>되풀이되는 덩어리를 찾지 못했어요.</strong> 끝까지 그럴까요? \'이어 그리기\'로 확인해 보세요.';
       }
-
       readout.hidden = !st.count;
-      if (st.count) {
-        readout.innerHTML = '처음 ' + STEPS + '칸 안에서<br>긴 간격 L <b>' + nL + '</b>개 · 짧은 간격 S <b>' + nS + '</b>개<br>L ÷ S = <b>' + (nL / nS).toFixed(3) + '</b>';
-      }
-
-      drawLattice(d, P);
-      drawChain(d, P);
+      if (st.count) readout.innerHTML = '처음 ' + STEPS + '칸 안에서<br>긴 간격 L <b>' + nL + '</b>개 · 짧은 간격 S <b>' + nS + '</b>개<br>L ÷ S = <b>' + (nL / nS).toFixed(3) + '</b>';
+      walkOut.hidden = true;
+      drawLattice(d, d.pts, d.steps, {
+        arrow: st.arrow && P ? { a: d.pts[0], b: d.pts[P] } : null,
+        arrowMsg: st.arrow && !P ? '처음과 똑같아지는 화살표를 찾지 못했어요' : ''
+      });
+      drawChain(d, d.steps, 1, P, { caption: '처음부터 ' + STEPS + '칸' });
     }
 
-    return { draw };
+    function drawWalk() {
+      const w = wk, P = w.period;
+      const L = layout(cv.clientWidth, cv.clientHeight);
+      const [tx, ty] = camTarget(w, L);
+      if (!cam || !st.playing || st.speed > 10 || Math.abs(cam[0] - tx) > L.X / 2) cam = [tx, ty];
+      const near = recent(w, 90), far = recent(w, STEPS);
+
+      if (P) status.innerHTML = '<strong>' + fmt(P) + '칸째에 처음 높이로 딱 돌아왔어요.</strong> 그 뒤로는 ' + fmt(P) + '칸마다 똑같은 줄이 되풀이돼요.';
+      else status.innerHTML = '<strong>' + fmt(w.n) + '칸째</strong>까지 그렸어요. 아직 처음 높이로 딱 돌아온 적이 없어요.';
+      if (w.n >= MAX_N) status.innerHTML += ' (1천만 칸에서 멈췄어요.)';
+
+      readout.hidden = !st.count;
+      if (st.count) readout.innerHTML = '지금까지 ' + fmt(w.n) + '칸 중<br>긴 간격 L <b>' + fmt(w.nL) + '</b>개 · 짧은 간격 S <b>' + fmt(w.n - w.nL) + '</b>개<br>L ÷ S = <b>' + (w.n > w.nL ? (w.nL / (w.n - w.nL)).toFixed(4) : '–') + '</b>';
+
+      const recs = w.rec.slice(-10).map(fmt);
+      walkOut.hidden = false;
+      walkOut.innerHTML =
+        '점이 놓인 띠 안 높이: <b>' + fmt(P ? P : w.n + 1) + '</b>군데' +
+        (P ? ' <span class="good">(더 늘지 않아요)</span>' : ' (칸마다 하나씩 늘어요)') +
+        '<br>처음 높이에 가장 가까이 돌아온 칸:<br><b>' + (w.rec.length > 10 ? '…, ' : '') + recs.join(', ') +
+        (P ? (recs.length ? ', ' : '') + '<span class="good">' + fmt(P) + '(딱 맞음)</span>' : '') + '</b>' +
+        (!P && w.rec.length ? '<br>그때 어긋난 높이: ' + w.recD.toPrecision(2) : '');
+
+      let arrowOpt = null, arrowMsg = '';
+      if (st.arrow) {
+        if (P && P < KEEP && P <= w.n) {
+          arrowOpt = { a: pointAt(w, w.n - P), b: pointAt(w, w.n) };
+        } else if (P) {
+          const dx = Math.round(P / (1 + w.m));
+          arrowMsg = '화살표(가로 ' + fmt(dx) + ', 세로 ' + fmt(P - dx) + ')가 화면보다 길어요';
+        } else arrowMsg = '처음과 똑같아지는 화살표를 아직 찾지 못했어요';
+      }
+      drawLattice(w, near.pts, near.steps, { ax: cam[0], ay: cam[1], walker: w, arrow: arrowOpt, arrowMsg });
+      drawChain(w, far.steps, far.first + 1, P, {
+        newest: true,
+        caption: '최근 ' + fmt(far.steps.length) + '칸 (지금 ' + fmt(w.n) + '칸째)'
+      });
+    }
+
+    function draw() {
+      out.textContent = st.preset ? (st.preset.short || st.preset.label) : st.m.toFixed(3);
+      presets.forEach(p => p.el.setAttribute('aria-pressed', String(st.preset === p)));
+      arrowBtn.setAttribute('aria-pressed', String(st.arrow));
+      countBtn.setAttribute('aria-pressed', String(st.count));
+      playBtn.setAttribute('aria-pressed', String(st.playing));
+      playBtn.textContent = st.playing ? '❚❚ 멈추기' : (wk ? '▶ 계속 그리기' : '▶ 이어 그리기');
+      restartBtn.disabled = !wk;
+      speedBtns.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === st.speed)));
+      if (wk) drawWalk(); else drawStatic();
+    }
+
+    /* ── 이어 그리기 움직임 ── */
+    let raf = 0, lastTs = 0;
+    function loop(ts) {
+      const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0;
+      lastTs = ts;
+      wk.acc += dt * st.speed;
+      const k = Math.min(Math.floor(wk.acc), 5000, MAX_N - wk.n);
+      wk.acc -= Math.floor(wk.acc);
+      for (let i = 0; i < k; i++) stepWalker(wk);
+      // 천천히 그릴 때는 화면이 부드럽게 따라간다
+      if (cam && st.speed <= 10) {
+        const L = layout(cv.clientWidth, cv.clientHeight), [tx, ty] = camTarget(wk, L), f = 1 - Math.exp(-dt * 7);
+        cam = [cam[0] + (tx - cam[0]) * f, cam[1] + (ty - cam[1]) * f];
+      }
+      if (wk.n >= MAX_N) { pause(); return; }
+      draw();
+      raf = requestAnimationFrame(loop);
+    }
+    function play() {
+      if (!wk) { wk = newWalker(st.m); cam = null; }
+      st.playing = true;
+      lastTs = 0;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(loop);
+      draw();
+    }
+    function pause() {
+      st.playing = false;
+      cancelAnimationFrame(raf); raf = 0;
+      draw();
+    }
+    playBtn.addEventListener('click', () => (st.playing ? pause() : play()));
+    restartBtn.addEventListener('click', () => { st.playing = false; cancelAnimationFrame(raf); raf = 0; wk = null; cam = null; draw(); });
+    speedBtns.forEach(b => b.addEventListener('click', () => { st.speed = Number(b.dataset.speed); draw(); }));
+
+    return { draw, hide: () => { if (st.playing) pause(); } };
   })();
 
   /* ═════════════════ ② 평면 결정 ═════════════════ */
@@ -350,6 +543,7 @@
     const ovReadout = $('#overlay-readout'), ovText = $('#overlay-text'), ovBest = $('#overlay-best');
     const cntReadout = $('#count-readout'), cntR = $('#count-r'), cntROut = $('#count-r-out'), cntText = $('#count-text'), spark = $('#count-spark');
     const twocosRows = $$('#twocos-table tr[data-n]');
+    const travelBtn = $('#plane-travel');
 
     const S0 = 26;
     const st = {
@@ -841,7 +1035,9 @@
 
       // 상태 줄
       let msg = '끌어서 옮기고, 휠이나 두 손가락으로 크게·작게 볼 수 있어요.';
-      if (st.mode === 'diffraction') {
+      if (travel.on) {
+        msg = '오른쪽 위로 끝없이 나아가며 새로 그려요. 지금까지 <strong>' + Math.round(travel.dist).toLocaleString('ko-KR') + '칸</strong> 왔어요.';
+      } else if (st.mode === 'diffraction') {
         const k = Math.round(st.rot / step);
         if (st.rot > 0 && !st.disorder && k >= 1 && Math.abs(st.rot - k * step) < 0.76) msg = '<strong>' + st.rot + '° 돌렸더니 다시 똑같은 무늬가 됐어요!</strong>';
         else if (st.disorder) msg = '같은 개수의 원자를 겹치지 않게만 아무렇게나 놓았어요. 선명한 점이 있나요?';
@@ -959,12 +1155,45 @@
     phPlay.addEventListener('click', () => (st.playing ? stopPlay() : startPlay()));
     phZero.addEventListener('click', () => { if (st.playing) stopPlay(); st.t = 0; refreshToolStateForT(); refresh(); });
 
-    modeBtns.forEach(b => b.addEventListener('click', () => { st.mode = b.dataset.mode; refresh(); }));
+    modeBtns.forEach(b => b.addEventListener('click', () => {
+      st.mode = b.dataset.mode;
+      if (st.mode !== 'tiles' && travel.on) stopTravel();
+      refresh();
+    }));
+
+    /* ── 끝없이 둘러보기: 화면이 한 방향으로 계속 나아가며 새 타일을 그린다 ── */
+    const travel = { on: false, dist: 0, raf: 0, last: 0 };
+    const TR_ANG = 0.37;   // 대칭 방향과 겹치지 않게 고른 각(약 21°)
+    const TR_SPEED = 2.5;  // 1초에 나아가는 칸 수
+    function travelLoop(ts) {
+      const dt = travel.last ? Math.min(0.1, (ts - travel.last) / 1000) : 0;
+      travel.last = ts;
+      st.vx += Math.cos(TR_ANG) * TR_SPEED * dt;
+      st.vy -= Math.sin(TR_ANG) * TR_SPEED * dt;
+      travel.dist += TR_SPEED * dt;
+      refresh();
+      travel.raf = requestAnimationFrame(travelLoop);
+    }
+    function startTravel() {
+      travel.on = true; travel.dist = 0; travel.last = 0;
+      st.mode = 'tiles'; st.tool = null;
+      travelBtn.setAttribute('aria-pressed', 'true'); travelBtn.textContent = '❚❚ 멈추기';
+      cancelAnimationFrame(travel.raf);
+      travel.raf = requestAnimationFrame(travelLoop);
+    }
+    function stopTravel() {
+      travel.on = false;
+      cancelAnimationFrame(travel.raf); travel.raf = 0;
+      travelBtn.setAttribute('aria-pressed', 'false'); travelBtn.textContent = '▶ 끝없이 둘러보기';
+      refresh();
+    }
+    travelBtn.addEventListener('click', () => (travel.on ? stopTravel() : startTravel()));
     colorBtns.forEach(b => b.addEventListener('click', () => { st.color = b.dataset.color; refresh(); }));
     rot.addEventListener('input', () => { st.rot = Number(rot.value); refresh(); });
     disorderBtn.addEventListener('click', () => { st.disorder = !st.disorder; refresh(); });
 
     toolBtns.forEach(b => b.addEventListener('click', () => {
+      if (travel.on) stopTravel();
       const tool = b.dataset.tool;
       st.tool = st.tool === tool ? null : tool;
       st.ovMsg = '';
@@ -1001,6 +1230,7 @@
     function startDrag(x, y) { drag = { x, y, vx: st.vx, vy: st.vy, ox: st.ox, oy: st.oy }; }
     cv.addEventListener('pointerdown', e => {
       if (st.mode !== 'tiles') return;
+      if (travel.on) stopTravel();
       cv.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1) startDrag(e.clientX, e.clientY);
@@ -1069,7 +1299,7 @@
       updateUI();
       draw();
     }
-    function onHide() { if (st.playing) stopPlay(); }
+    function onHide() { if (st.playing) stopPlay(); if (travel.on) stopTravel(); }
 
     return { draw: onShow, hide: onHide, requestDraw, spark: () => { if (!cntReadout.hidden) updateCount(); } };
   })();
@@ -1084,7 +1314,7 @@
       if (on && focus) t.focus();
     });
     $$('[data-panel]').forEach(p => (p.hidden = p.dataset.panel !== name));
-    if (name === 'line') { Plane.hide(); Line.draw(); } else Plane.draw();
+    if (name === 'line') { Plane.hide(); Line.draw(); } else { Line.hide(); Plane.draw(); }
     if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   }
   tabs.forEach((t, i) => {

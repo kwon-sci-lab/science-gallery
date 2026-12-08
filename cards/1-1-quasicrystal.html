@@ -101,13 +101,26 @@
   <!-- ② 평면 결정 -->
   <section class="sim" id="panel-plane" role="tabpanel" aria-labelledby="tab-plane" data-panel="plane" hidden>
     <div class="sim-stage">
-      <canvas id="plane-canvas" role="img" aria-label="마름모 타일로 덮인 평면 무늬"></canvas>
-      <div class="stage-tools">
-        <button type="button" id="zoom-in" aria-label="크게 보기">＋</button>
-        <button type="button" id="zoom-out" aria-label="작게 보기">－</button>
-        <button type="button" id="zoom-reset" aria-label="처음 위치로">⟲</button>
-        <button type="button" id="fullscreen" aria-label="화면 가득 보기">⛶</button>
+      <div class="stage-pair" id="plane-pair">
+        <div class="stage-cell">
+          <canvas id="plane-canvas" role="img" aria-label="마름모 타일로 덮인 평면 무늬"></canvas>
+          <div class="stage-tools">
+            <button type="button" id="zoom-in" aria-label="크게 보기">＋</button>
+            <button type="button" id="zoom-out" aria-label="작게 보기">－</button>
+            <button type="button" id="zoom-reset" aria-label="처음 위치로">⟲</button>
+            <button type="button" id="fullscreen" aria-label="화면 가득 보기">⛶</button>
+          </div>
+        </div>
+        <div class="stage-cell" id="space-cell" hidden>
+          <canvas id="space-canvas" role="img" aria-label="꼭짓점의 정수 좌표를 3차원 공간에 놓은 그림. 끌어서 돌려 볼 수 있어요"></canvas>
+          <div class="stage-tools">
+            <button type="button" class="txt" data-view="top">위에서</button>
+            <button type="button" class="txt" data-view="tilt">비스듬히</button>
+            <button type="button" class="txt" data-view="side">옆에서</button>
+          </div>
+        </div>
       </div>
+      <p class="space-cap" id="space-cap" hidden></p>
       <p class="stage-status" id="plane-status" aria-live="polite"></p>
     </div>
 
@@ -134,9 +147,12 @@
         <div class="seg" id="grow-speed" role="group" aria-label="그리는 빠르기" style="margin-top:8px">
           <button type="button" data-gspeed="4" aria-pressed="true">천천히</button>
           <button type="button" data-gspeed="60" aria-pressed="false">빠르게</button>
-          <button type="button" data-gspeed="1200" aria-pressed="false">아주 빠르게</button>
+          <button type="button" data-gspeed="2400" aria-pressed="false">아주 빠르게</button>
         </div>
-        <p class="note">원점 O의 점 하나에서 시작해 가까운 마름모부터 하나씩 붙여요. 꼭짓점마다 정수 좌표가 N개 있어요. 오른쪽 아래 '숨은 자리'는 한 줄 결정의 '띠 안 높이'와 같은 것이에요. N을 바꿔 가며 숨은 자리가 몇 군데까지 늘어나는지 비교해 보세요.</p>
+        <p class="note">원점 O의 점 하나에서 길이 1인 선을 한 걸음씩 그어요. 걸음 방향은 화살표 N가지뿐이고, 한 걸음 갈 때마다 그 방향의 좌표가 1씩 바뀌어요. 네 변이 닫히면 마름모가 돼요. 오른쪽 아래 '숨은 자리'는 한 줄 결정의 '띠 안 높이'와 같은 것이에요.</p>
+        <div class="row-btns">
+          <button type="button" class="tool-btn" id="space-btn" aria-pressed="false">⧉ 3차원 좌표 공간도 같이 보기</button>
+        </div>
         <div class="readout" id="grow-readout" hidden></div>
       </div>
 
@@ -202,6 +218,7 @@
         <ol>
           <li>N을 2부터 하나씩 올려 보세요. N이 몇부터 무늬가 반복되지 않나요?</li>
           <li>'점에서부터 그리기'를 N=3과 N=5로 해 보세요. 노란 점은 어떻게 다르게 생기나요? 오른쪽 아래 '숨은 자리' 그림은 어떻게 다른가요?</li>
+          <li>'3차원 좌표 공간도 같이 보기'를 켜고 N=3으로 그려 보세요. '위에서'와 '옆에서'를 눌러 보면, 평면 무늬는 어떤 입체의 그림자인가요?</li>
           <li>반복이 없는데도 '질서가 있다'고 말할 증거를 '재 보기'와 '회절 무늬'로 두 가지 찾아보세요.</li>
         </ol>
       </div>
@@ -274,6 +291,13 @@
         </table>
         <p>어떤 점 둘레에 마름모가 어떻게 놓일지는 그 점의 숨은 자리로 정해져요. N=3에서는 숨은 자리가 3군데뿐이라, 처음 점과 숨은 자리가 같은 점(노란 점)이 규칙적으로 나타나고, 그 둘레는 처음 점 둘레와 똑같아요. 그래서 무늬가 되풀이돼요. N이 4 이상이면 숨은 자리가 점마다 모두 달라서 노란 점이 하나도 생기지 않아요. 한 줄 결정의 무리수 기울기처럼, 숨은 자리 그림은 빈틈없이 채워져 갈 뿐 처음 자리로 딱 돌아오지 않아요.</p>
         <p>숨은 자리가 가까운 점끼리는 둘레 모습도 넓은 범위까지 닮아요. 그래서 비슷한 모양은 계속 다시 나오지만, 무늬 전체가 똑같이 되풀이되지는 않아요.</p>
+        <h4>3차원으로 보면: N=3은 정육면체 계단</h4>
+        <p>N=3이면 꼭짓점마다 정수 좌표가 3개라 3차원 좌표 공간의 격자점이 돼요. '3차원 좌표 공간도 같이 보기'를 켜면 세 걸음 방향이 정육면체의 세 모서리처럼 서로 수직이고, 마름모 하나하나가 정육면체의 면이에요. 평면 무늬는 두 면(판) 사이에 든 격자점을 바닥으로 떨어뜨린 그림자예요. 숨은 자리는 판 안에서의 높이예요.</p>
+        <p>한 줄 결정이 2차원 격자를 띠로 잘라 직선에 떨어뜨린 것과 똑같고, 차원만 하나 높아졌어요. N=5이면 정수 좌표가 5개라 5차원 공간의 점이에요. 그대로 그릴 수는 없어서, 3차원 그림에는 평면 2방향과 숨은 방향 하나만 담았어요.</p>
+
+        <h4>숨은 자리 그림의 빈 곳</h4>
+        <p>숨은 자리 그림에서 점이 찍히는 곳은 정해진 모양 안쪽뿐이에요. 숨은 자리가 그 바깥에 놓이는 격자점은 무늬에 쓰이지 않아요. 한 줄 결정에서 띠 밖의 격자점을 버리는 것과 같아요.</p>
+        <p>안쪽의 틈은 아직 덜 그려서 생긴 것이에요. N=5에서 반지름을 10칸, 20칸, 40칸으로 넓히면 가장 큰 틈이 약 0.27, 0.13, 0.07로 반씩 줄어요(계산으로 확인). 끝없이 그리면 안쪽은 빈틈없이 채워지지만, 같은 자리에 두 번 찍히는 일은 없어요.</p>
         <p><span class="deep-tag">심화</span> 숨은 자리는 걸음 수마다 화살표의 각을 3배(N=6이면 5배)로 돌린 방향을 곱해 더한 값이에요. N=3이면 각을 3배로 돌린 방향이 모두 한 줄 위에 놓여서, 숨은 자리가 정수 몇 개로만 나와요.</p>
 
         <h4>왜 정수여야 할까 <span class="deep-tag">심화</span></h4>

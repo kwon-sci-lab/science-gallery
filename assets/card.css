@@ -117,6 +117,21 @@
 #plane-canvas.is-dragging { cursor: grabbing; }
 #plane-canvas.is-static { cursor: default; }
 
+/* 2차원 평면과 3차원 좌표 공간을 나란히 */
+.stage-cell { position: relative; min-width: 0; }
+.stage-pair.is-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stage-pair.is-split #plane-canvas { aspect-ratio: 1 / 1; }
+#space-canvas { aspect-ratio: 1 / 1; max-height: 78vh; cursor: grab; }
+#space-canvas.is-dragging { cursor: grabbing; }
+.stage-tools button.txt { font-size: 14px; }
+.space-cap {
+  margin: 10px 2px 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.space-cap strong { color: var(--ink); }
+
 .stage-status {
   min-height: 1.6em;
   margin: 10px 2px 0;
@@ -436,6 +451,8 @@ input[type="range"]:disabled { opacity: .4; cursor: default; }
 
 .sim:fullscreen #plane-canvas { max-height: calc(100vh - 90px); aspect-ratio: auto; height: calc(100vh - 90px); }
 .sim:fullscreen .question { display: none; }
+.sim:fullscreen .stage-pair.is-split #plane-canvas,
+.sim:fullscreen .stage-pair.is-split #space-canvas { height: calc(100vh - 170px); max-height: none; aspect-ratio: auto; }
 
 /* 좁은 화면 */
 
@@ -450,5 +467,6 @@ input[type="range"]:disabled { opacity: .4; cursor: default; }
   .tab small { display: none; }
   #line-canvas { aspect-ratio: 4 / 3; }
   #plane-canvas { aspect-ratio: 1 / 1; }
+  .stage-pair.is-split { grid-template-columns: 1fr; }
   .explain-body { padding: 0 16px 16px; }
 }

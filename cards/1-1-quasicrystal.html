@@ -126,6 +126,21 @@
       </div>
 
       <div class="ctl">
+        <h3>점에서부터 그리기</h3>
+        <div class="row-btns">
+          <button type="button" class="tool-btn" id="grow-play" aria-pressed="false">▶ 점에서부터 그리기</button>
+          <button type="button" class="tool-btn" id="grow-reset" disabled>처음으로</button>
+        </div>
+        <div class="seg" id="grow-speed" role="group" aria-label="그리는 빠르기" style="margin-top:8px">
+          <button type="button" data-gspeed="4" aria-pressed="true">천천히</button>
+          <button type="button" data-gspeed="60" aria-pressed="false">빠르게</button>
+          <button type="button" data-gspeed="1200" aria-pressed="false">아주 빠르게</button>
+        </div>
+        <p class="note">원점 O의 점 하나에서 시작해 가까운 마름모부터 하나씩 붙여요. 꼭짓점마다 정수 좌표가 N개 있어요. 오른쪽 아래 '숨은 자리'는 한 줄 결정의 '띠 안 높이'와 같은 것이에요. N을 바꿔 가며 숨은 자리가 몇 군데까지 늘어나는지 비교해 보세요.</p>
+        <div class="readout" id="grow-readout" hidden></div>
+      </div>
+
+      <div class="ctl">
         <h3>격자 밀기 <span class="lvl">심화</span></h3>
         <input type="range" id="phason" min="-1" max="1" step="0.005" value="0" aria-label="격자 밀기">
         <div class="row-btns">
@@ -144,6 +159,9 @@
         <div class="seg" role="group" aria-label="색 칠하기" id="color-seg" style="margin-top:8px">
           <button type="button" data-color="shape" aria-pressed="true">모양별 색</button>
           <button type="button" data-color="dir" aria-pressed="false">방향별 색</button>
+        </div>
+        <div class="row-btns" id="axes-row">
+          <button type="button" class="tool-btn" id="axes-btn" aria-pressed="true">⊹ 좌표축과 걸음 방향</button>
         </div>
         <div id="dif-controls" hidden>
           <div class="ctl-row" style="margin-top:12px">
@@ -183,6 +201,7 @@
         <h3>생각해 볼 질문</h3>
         <ol>
           <li>N을 2부터 하나씩 올려 보세요. N이 몇부터 무늬가 반복되지 않나요?</li>
+          <li>'점에서부터 그리기'를 N=3과 N=5로 해 보세요. 노란 점은 어떻게 다르게 생기나요? 오른쪽 아래 '숨은 자리' 그림은 어떻게 다른가요?</li>
           <li>반복이 없는데도 '질서가 있다'고 말할 증거를 '재 보기'와 '회절 무늬'로 두 가지 찾아보세요.</li>
         </ol>
       </div>
@@ -241,6 +260,21 @@
             <tr data-n="8"><td>8</td><td>16겹</td><td>√(2+√2) = 1.847…</td><td class="no">반복 없음</td></tr>
           </tbody>
         </table>
+
+        <h4>좌표로 보면: 점마다 정수 좌표 N개</h4>
+        <p>'좌표축과 걸음 방향'을 켜면 원점 O에서 뻗은 화살표 N개가 보여요. 타일의 변은 모두 이 가운데 한 방향이고 길이가 1이에요. 그래서 원점에서 어느 꼭짓점까지 가든 '1번 방향으로 몇 걸음, 2번 방향으로 몇 걸음…'으로 갈 수 있어요. 이 걸음 수 N개가 그 점의 <strong>정수 좌표</strong>예요. 거꾸로 가는 걸음은 음수로 적어요.</p>
+        <p>걸음 수 N개를 화살표 방향대로 더하면 평면 위 자리 (x, y)가 나와요. 평면에 담기지 않고 남는 부분을 따로 모은 것이 <strong>숨은 자리</strong>예요. 한 줄 결정에서 격자점을 '직선 위 자리'와 '띠 안 높이'로 나눈 것과 똑같아요.</p>
+        <table class="math-table">
+          <thead><tr><th>N</th><th>숨은 자리</th><th>무늬</th></tr></thead>
+          <tbody>
+            <tr><td>2</td><td>1군데(남는 부분이 없어요)</td><td class="yes">반복돼요</td></tr>
+            <tr><td>3</td><td>3군데</td><td class="yes">반복돼요</td></tr>
+            <tr><td>4~8</td><td>점마다 새 자리(끝없이 늘어요)</td><td class="no">반복 없음</td></tr>
+          </tbody>
+        </table>
+        <p>어떤 점 둘레에 마름모가 어떻게 놓일지는 그 점의 숨은 자리로 정해져요. N=3에서는 숨은 자리가 3군데뿐이라, 처음 점과 숨은 자리가 같은 점(노란 점)이 규칙적으로 나타나고, 그 둘레는 처음 점 둘레와 똑같아요. 그래서 무늬가 되풀이돼요. N이 4 이상이면 숨은 자리가 점마다 모두 달라서 노란 점이 하나도 생기지 않아요. 한 줄 결정의 무리수 기울기처럼, 숨은 자리 그림은 빈틈없이 채워져 갈 뿐 처음 자리로 딱 돌아오지 않아요.</p>
+        <p>숨은 자리가 가까운 점끼리는 둘레 모습도 넓은 범위까지 닮아요. 그래서 비슷한 모양은 계속 다시 나오지만, 무늬 전체가 똑같이 되풀이되지는 않아요.</p>
+        <p><span class="deep-tag">심화</span> 숨은 자리는 걸음 수마다 화살표의 각을 3배(N=6이면 5배)로 돌린 방향을 곱해 더한 값이에요. N=3이면 각을 3배로 돌린 방향이 모두 한 줄 위에 놓여서, 숨은 자리가 정수 몇 개로만 나와요.</p>
 
         <h4>왜 정수여야 할까 <span class="deep-tag">심화</span></h4>
         <p>반복되는 격자를 돌려서 다시 겹치게 하려면, 돌린 뒤의 격자점도 정수 좌표로 나타낼 수 있어야 해요. 돌리기를 정수 좌표로 적으면 그 대각선 위 두 수의 합이 꼭 2cos(돌린 각)이 되므로, 이 값도 정수여야 해요. 그래서 반복되는 결정이 가질 수 있는 회전 대칭은 1·2·3·4·6겹뿐이에요(결정학적 제한). 5겹, 8겹, 10겹, 12겹은 '금지된 대칭'이에요.</p>

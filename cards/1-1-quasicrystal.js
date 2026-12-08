@@ -550,7 +550,7 @@
       N: 5, t: 0, vx: 0, vy: 0, s: S0,
       color: 'shape', mode: 'tiles', tool: null,
       ox: 0, oy: 0, ocx: 0, ocy: 0, ovMsg: '',
-      countR: 12, rot: 0, disorder: false, playing: false
+      countR: 12, rot: 0, disorder: false, playing: false, axes: true
     };
 
     /* ── 수학 ── */
@@ -593,8 +593,8 @@
       return d ? g.map((v, i) => v + 0.9 * t * d[i]) : g;
     }
 
-    // 중심 (cx, cy), 반지름 R 안의 마름모들
-    function genTiles(N, gam, cx, cy, R) {
+    // 중심 (cx, cy), 반지름 R 안의 마름모들. withK이면 기준 꼭짓점의 정수 좌표 K(N개)도 담는다
+    function genTiles(N, gam, cx, cy, R, withK) {
       const e = basis(N), sc = 2 / N;
       let offx = 0, offy = 0;
       for (let i = 0; i < N; i++) { offx += (gam[i] + 0.5) * e[i][0]; offy += (gam[i] + 0.5) * e[i][1]; }
@@ -618,14 +618,16 @@
               const dx = x - xc, dy = y - yc;
               if (dx * dx + dy * dy > rx2) continue;
               let bx = 0, by = 0;
+              const Ks = withK ? new Array(N) : null;
               for (let i = 0; i < N; i++) {
                 const K = i === j ? nj : i === k ? nk : Math.ceil(x * e[i][0] + y * e[i][1] + gam[i]);
                 bx += K * e[i][0]; by += K * e[i][1];
+                if (Ks) Ks[i] = K;
               }
               const tx = bx + hx, ty = by + hy;
               const ex = tx - cx, ey = ty - cy;
               if (ex * ex + ey * ey > R2) continue;
-              out.push({ bx, by, j, k, type, cx: tx, cy: ty });
+              out.push(Ks ? { bx, by, j, k, type, cx: tx, cy: ty, K: Ks } : { bx, by, j, k, type, cx: tx, cy: ty });
             }
           }
         }
@@ -678,10 +680,11 @@
       return Math.abs(a - 90) < 1e-6 ? '정사각형' : (Number.isInteger(a) ? a : a.toFixed(1)) + '° 마름모';
     }
 
-    /* ── 화면 좌표 ── */
+    /* ── 화면 좌표(수학처럼 y가 위로 커진다) ── */
     let W = 0, H = 0;
     const X = x => W / 2 + (x - st.vx) * st.s;
-    const Y = y => H / 2 + (y - st.vy) * st.s;
+    const Y = y => H / 2 - (y - st.vy) * st.s;
+    const sMin = () => (grow.active ? 3 : 10);
 
     function trace(ctx, t, e, ox, oy) {
       const ej = e[t.j], ek = e[t.k];
@@ -998,9 +1001,17 @@
       }
       ctx.fillStyle = SCREEN;
       ctx.fillRect(0, 0, W, H);
+      if (grow.active) {
+        drawGrow(ctx);
+        if (st.axes) drawAxes(ctx);
+        drawGrowMarks(ctx);
+        drawHiddenPanel(ctx);
+        return;
+      }
       drawTiles(ctx);
       if (st.tool === 'overlay') drawOverlay(ctx);
       if (st.tool === 'count') drawCountVeil(ctx);
+      if (st.axes && !st.tool) drawAxes(ctx);
     }
 
     /* ── 손잡이와 글 ── */
@@ -1035,7 +1046,15 @@
 
       // 상태 줄
       let msg = '끌어서 옮기고, 휠이나 두 손가락으로 크게·작게 볼 수 있어요.';
-      if (travel.on) {
+      $('#axes-row').hidden = st.mode !== 'tiles';
+      updateGrowUI();
+      if (grow.active) {
+        const r = grow.count ? grow.tiles[grow.count - 1].d : 0;
+        if (grow.count >= grow.tiles.length) msg = '반지름 ' + GROW_R + '칸까지 그렸어요. 무늬는 이 밖으로도 끝없이 이어져요. ⟲를 누르면 처음 화면으로 돌아가요.';
+        else if (grow.playing) msg = '원점 O에서 가까운 마름모부터 하나씩 붙이고 있어요. 지금 반지름 <strong>' + r.toFixed(1) + '칸</strong>까지 자랐어요.';
+        else if (!grow.count) msg = '노란 동그라미가 처음 점(원점 O)이에요. ▶를 누르면 이 점에서부터 자라기 시작해요.';
+        else msg = '잠깐 멈췄어요. 반지름 ' + r.toFixed(1) + '칸까지 자랐어요. 끌어서 둘러보거나 ▶로 계속 그려요.';
+      } else if (travel.on) {
         msg = '오른쪽 위로 끝없이 나아가며 새로 그려요. 지금까지 <strong>' + Math.round(travel.dist).toLocaleString('ko-KR') + '칸</strong> 왔어요.';
       } else if (st.mode === 'diffraction') {
         const k = Math.round(st.rot / step);
@@ -1113,6 +1132,347 @@
 
     function refresh() { updateUI(); requestDraw(); }
 
+    /* ── 원점과 좌표축 ── */
+    const fmt = n => n.toLocaleString('ko-KR');
+    const fx = v => (Math.abs(v) < 0.005 ? '0.00' : (v < 0 ? '−' : '') + Math.abs(v).toFixed(2));
+    const fk = v => (v < 0 ? '−' + (-v) : String(v));
+    const CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const dirColor2 = (j, N) => 'hsl(' + Math.round(360 * j / N) + ', 85%, 63%)';
+    let orgCache = null;
+
+    // 원점 O: (0, 0)에 가장 가까운 타일 꼭짓점. 정수 좌표 K도 함께 구한다
+    function origin() {
+      const key = st.N + '|' + st.t;
+      if (orgCache && orgCache.key === key) return orgCache;
+      const e = basis(st.N), tiles = genTiles(st.N, gammas(st.N, st.t), 0, 0, 4, true);
+      let best = null;
+      for (const t of tiles) {
+        for (const [a, b] of CORNERS) {
+          const x = t.bx + a * e[t.j][0] + b * e[t.k][0], y = t.by + a * e[t.j][1] + b * e[t.k][1];
+          const d = x * x + y * y;
+          if (!best || d < best.d) {
+            const K = t.K.slice(); K[t.j] += a; K[t.k] += b;
+            best = { d, x, y, K };
+          }
+        }
+      }
+      return (orgCache = { key, x: best.x, y: best.y, K: best.K });
+    }
+
+    function haloText(ctx, str, x, y, align, color) {
+      ctx.font = '700 11.5px ' + FONT;
+      ctx.textAlign = align || 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(11,16,32,.9)';
+      ctx.strokeText(str, x, y);
+      ctx.fillStyle = color || '#ffffff';
+      ctx.fillText(str, x, y);
+    }
+
+    function drawAxes(ctx) {
+      const o = origin(), e = basis(st.N), s = st.s;
+      const ox = X(o.x), oy = Y(o.y);
+      const showX = oy > 4 && oy < H - 4, showY = ox > 4 && ox < W - 4;
+      const tick = s >= 22 ? 1 : s >= 8 ? 5 : 10, lab = s >= 45 ? 1 : s >= 22 ? 5 : s >= 8 ? 10 : 20;
+      const twice = fn => {
+        ctx.strokeStyle = 'rgba(11,16,32,.8)'; ctx.lineWidth = 4; fn();
+        ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.lineWidth = 1.5; fn();
+      };
+      ctx.lineCap = 'butt';
+      const xs = [], ys = [];
+      for (let v = Math.ceil((st.vx - W / 2 / s - o.x) / tick) * tick; o.x + v <= st.vx + W / 2 / s; v += tick) xs.push(v);
+      for (let v = Math.ceil((st.vy - H / 2 / s - o.y) / tick) * tick; o.y + v <= st.vy + H / 2 / s; v += tick) ys.push(v);
+      twice(() => {
+        ctx.beginPath();
+        if (showX) {
+          ctx.moveTo(0, oy); ctx.lineTo(W - 4, oy);
+          for (const v of xs) { const l = v % lab === 0 ? 6 : 3; ctx.moveTo(X(o.x + v), oy - l); ctx.lineTo(X(o.x + v), oy + l); }
+        }
+        if (showY) {
+          ctx.moveTo(ox, H); ctx.lineTo(ox, 4);
+          for (const v of ys) { const l = v % lab === 0 ? 6 : 3; ctx.moveTo(ox - l, Y(o.y + v)); ctx.lineTo(ox + l, Y(o.y + v)); }
+        }
+        ctx.stroke();
+      });
+      // 화살촉과 이름
+      ctx.fillStyle = '#ffffff';
+      if (showX) {
+        ctx.beginPath(); ctx.moveTo(W - 2, oy); ctx.lineTo(W - 11, oy - 5); ctx.lineTo(W - 11, oy + 5); ctx.closePath(); ctx.fill();
+        haloText(ctx, 'x', W - 12, oy - 14);
+        for (const v of xs) if (v && v % lab === 0) haloText(ctx, fk(v), X(o.x + v), oy + 16);
+      }
+      if (showY) {
+        ctx.beginPath(); ctx.moveTo(ox, 2); ctx.lineTo(ox - 5, 11); ctx.lineTo(ox + 5, 11); ctx.closePath(); ctx.fill();
+        haloText(ctx, 'y', ox + 14, 12);
+        for (const v of ys) if (v && v % lab === 0) haloText(ctx, fk(v), ox - 10, Y(o.y + v), 'right');
+      }
+      if (showX && showY) haloText(ctx, 'O', ox - 9, oy + 13, 'right');
+
+      // 걸음 방향 N개(타일의 변 방향). 번호 순서가 정수 좌표의 순서예요
+      if (ox < -40 || ox > W + 40 || oy < -40 || oy > H + 40) return;
+      const L = Math.max(s, 34);
+      e.forEach((v, j) => {
+        const ex = ox + v[0] * L, ey = oy - v[1] * L, a = Math.atan2(ey - oy, ex - ox);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(11,16,32,.85)'; ctx.lineWidth = 5.5;
+        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.strokeStyle = dirColor2(j, st.N); ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.fillStyle = dirColor2(j, st.N);
+        ctx.beginPath();
+        ctx.moveTo(ex + Math.cos(a) * 3, ey + Math.sin(a) * 3);
+        ctx.lineTo(ex - Math.cos(a - 0.5) * 8, ey - Math.sin(a - 0.5) * 8);
+        ctx.lineTo(ex - Math.cos(a + 0.5) * 8, ey - Math.sin(a + 0.5) * 8);
+        ctx.closePath(); ctx.fill();
+        haloText(ctx, String(j + 1), ox + v[0] * (L + 12), oy - v[1] * (L + 12), 'center', dirColor2(j, st.N));
+      });
+    }
+
+    /* ── 점에서부터 그리기: 원점의 점 하나에서 시작해 가까운 마름모부터 하나씩 붙인다 ── */
+    const GROW_R = 40;
+    const growBtn = $('#grow-play'), growReset = $('#grow-reset'), growOut = $('#grow-readout');
+    const growSpeedBtns = $$('#grow-speed [data-gspeed]');
+    const grow = {
+      active: false, playing: false, speed: 4, tiles: null, count: 0, batch: 0,
+      raf: 0, last: 0, acc: 0, verts: null, hidKeys: null, same: null, hidList: null,
+      newest: null, box: null, cv: null, g: null
+    };
+
+    // 숨은 자리: 정수 좌표 K를 평면 말고 '남는 방향'으로 비춘 자리(한 줄 결정의 '띠 안 높이'와 같은 것)
+    const hidM = N => (N === 2 ? 0 : N === 6 ? 5 : 3);
+    function hiddenOf(dK, N) {
+      const m = hidM(N);
+      if (!m) return [0, 0];
+      let x = 0, y = 0;
+      for (let i = 0; i < N; i++) {
+        if (!dK[i]) continue;
+        const a = Math.PI * m * i / N;
+        x += dK[i] * Math.cos(a); y += dK[i] * Math.sin(a);
+      }
+      return [x, y];
+    }
+
+    function setupGrow() {
+      const o = origin(), N = st.N, e = basis(N);
+      const tiles = genTiles(N, gammas(N, st.t), o.x, o.y, GROW_R, true);
+      let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+      for (const t of tiles) {
+        t.d = Math.hypot(t.cx - o.x, t.cy - o.y);
+        t.a = Math.atan2(t.cy - o.y, t.cx - o.x);
+        t.corners = CORNERS.map(([a, b]) => {
+          const dK = t.K.map((v, i) => v - o.K[i] + (i === t.j ? a : 0) + (i === t.k ? b : 0));
+          const h = hiddenOf(dK, N);
+          x0 = Math.min(x0, h[0]); x1 = Math.max(x1, h[0]); y0 = Math.min(y0, h[1]); y1 = Math.max(y1, h[1]);
+          return { x: t.bx + a * e[t.j][0] + b * e[t.k][0], y: t.by + a * e[t.j][1] + b * e[t.k][1], dK, h };
+        });
+      }
+      tiles.sort((p, q) => p.d - q.d || p.a - q.a);
+      Object.assign(grow, {
+        active: true, tiles, count: 0, batch: 0, acc: 0,
+        verts: new Map(), hidKeys: new Set(), same: [], hidList: [], newest: null,
+        box: { x0, x1, y0, y1 }, g: null
+      });
+      st.tool = null; st.mode = 'tiles';
+      st.vx = o.x; st.vy = o.y; st.s = 70;
+      replotHidden();
+      addVertex({ x: o.x, y: o.y, dK: o.K.map(() => 0), h: [0, 0] });
+    }
+
+    function addVertex(c) {
+      const key = Math.round(c.x * 1e5) + ',' + Math.round(c.y * 1e5);
+      if (grow.verts.has(key)) return;
+      const v = { x: c.x, y: c.y, dK: c.dK, h: c.h, same: Math.abs(c.h[0]) < 1e-6 && Math.abs(c.h[1]) < 1e-6 };
+      grow.verts.set(key, v);
+      grow.hidKeys.add(Math.round(c.h[0] * 1e6) + ',' + Math.round(c.h[1] * 1e6));
+      if (v.same) grow.same.push(v);
+      grow.hidList.push(c.h);
+      plotHidden(c.h);
+      grow.newest = v;
+    }
+    function addTile() {
+      const t = grow.tiles[grow.count++];
+      for (const c of t.corners) addVertex(c);
+    }
+
+    // 숨은 자리 그림(오른쪽 아래). 점이 쌓이므로 따로 그려 둔다
+    function hidGeom() {
+      const P = Math.round(clamp(Math.min(W, H) * 0.36, 110, 200));
+      const b = grow.box, span = Math.max(b.x1 - b.x0, b.y1 - b.y0, 1);
+      return { P, sc: (P - 28) / span, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2 };
+    }
+    function replotHidden() {
+      const g = hidGeom(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (!grow.cv) grow.cv = document.createElement('canvas');
+      grow.cv.width = Math.round(g.P * dpr); grow.cv.height = Math.round(g.P * dpr);
+      grow.cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+      grow.g = g;
+      grow.hidList.forEach(plotHidden);
+    }
+    function plotHidden(h) {
+      if (!grow.g) return;
+      const g = grow.g, c = grow.cv.getContext('2d');
+      const same = Math.abs(h[0]) < 1e-6 && Math.abs(h[1]) < 1e-6;
+      c.fillStyle = same ? '#ffd43b' : 'rgba(150,205,255,.85)';
+      c.beginPath();
+      c.arc(g.P / 2 + (h[0] - g.cx) * g.sc, g.P / 2 - (h[1] - g.cy) * g.sc, st.N <= 3 ? 5 : 1.6, 0, TAU);
+      c.fill();
+    }
+
+    function drawGrow(ctx) {
+      const e = basis(st.N), tiles = grow.tiles, n = grow.count, m = 2 * st.s;
+      const inView = t => { const sx = X(t.cx), sy = Y(t.cy); return sx > -m && sx < W + m && sy > -m && sy < H + m; };
+      const groups = new Map(), shown = [];
+      for (let i = 0; i < n; i++) {
+        const t = tiles[i];
+        if (!inView(t)) continue;
+        shown.push(t);
+        const col = st.color === 'shape' ? angleColor(angleOf(t.type, st.N)) : dirColor(t, st.N);
+        let g = groups.get(col);
+        if (!g) groups.set(col, (g = []));
+        g.push(t);
+      }
+      for (const [col, arr] of groups) {
+        ctx.beginPath();
+        for (const t of arr) trace(ctx, t, e);
+        ctx.fillStyle = col;
+        ctx.fill();
+      }
+      ctx.beginPath();
+      for (const t of shown) trace(ctx, t, e);
+      ctx.strokeStyle = SCREEN;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = clamp(st.s * 0.06, 0.4, 2.2);
+      ctx.stroke();
+      // 방금 붙인 마름모
+      if (n > grow.batch) {
+        ctx.beginPath();
+        for (let i = grow.batch; i < n; i++) trace(ctx, tiles[i], e);
+        ctx.fillStyle = 'rgba(255,255,255,.35)';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+
+    function drawGrowMarks(ctx) {
+      const o = origin(), r = clamp(st.s * 0.15, 2.2, 5.5);
+      // 처음 점과 숨은 자리가 같은 점(노란 점)
+      ctx.beginPath();
+      for (const v of grow.same) {
+        const sx = X(v.x), sy = Y(v.y);
+        if (sx < -6 || sx > W + 6 || sy < -6 || sy > H + 6) continue;
+        ctx.moveTo(sx + r, sy); ctx.arc(sx, sy, r, 0, TAU);
+      }
+      ctx.strokeStyle = 'rgba(11,16,32,.9)'; ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = '#ffd43b';
+      ctx.fill();
+      ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(X(o.x), Y(o.y), r + 6, 0, TAU); ctx.stroke();
+      // 새 점
+      if (grow.newest && grow.count) {
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(X(grow.newest.x), Y(grow.newest.y), r + 4, 0, TAU); ctx.stroke();
+      }
+    }
+
+    function drawHiddenPanel(ctx) {
+      if (!grow.g || hidGeom().P !== grow.g.P) replotHidden();
+      const g = grow.g, P = g.P, px = W - P - 12, py = H - P - 12;
+      ctx.fillStyle = SCREEN;
+      ctx.strokeStyle = 'rgba(255,255,255,.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px - 8, py - 28, P + 16, P + 36, 10); else ctx.rect(px - 8, py - 28, P + 16, P + 36);
+      ctx.fill(); ctx.stroke();
+      label(ctx, '숨은 자리', px, py - 10, { size: 12, weight: 800, color: 'rgba(233,236,245,.85)' });
+      label(ctx, fmt(grow.hidKeys.size) + '군데', px + P, py - 10, { size: 12, weight: 800, color: '#ffd43b', align: 'right' });
+      ctx.drawImage(grow.cv, px, py, P, P);
+      const hp = h => [px + P / 2 + (h[0] - g.cx) * g.sc, py + P / 2 - (h[1] - g.cy) * g.sc];
+      const [sx, sy] = hp([0, 0]);
+      ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx, sy, 8, 0, TAU); ctx.stroke();
+      if (grow.newest && grow.count) {
+        const [nx, ny] = hp(grow.newest.h);
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(nx, ny, 5, 0, TAU); ctx.stroke();
+      }
+    }
+
+    function growLoop(ts) {
+      const dt = grow.last ? Math.min(0.1, (ts - grow.last) / 1000) : 0;
+      grow.last = ts;
+      grow.acc += dt * grow.speed;
+      const k = Math.min(Math.floor(grow.acc), grow.tiles.length - grow.count);
+      grow.acc -= Math.floor(grow.acc);
+      if (k > 0) { grow.batch = grow.count; for (let i = 0; i < k; i++) addTile(); }
+      // 자란 만큼 화면이 물러난다
+      const o = origin(), r = grow.count ? grow.tiles[grow.count - 1].d : 0;
+      const target = clamp((Math.min(W, H) / 2 - 24) / (r + 1.6), 3, 70), f = 1 - Math.exp(-dt * 3);
+      st.s += (target - st.s) * f;
+      st.vx += (o.x - st.vx) * f; st.vy += (o.y - st.vy) * f;
+      if (grow.count >= grow.tiles.length) grow.playing = false;
+      updateUI(); draw();
+      if (grow.playing) grow.raf = requestAnimationFrame(growLoop);
+    }
+    function playGrow() {
+      if (travel.on) stopTravel();
+      if (st.playing) stopPlay();
+      if (!grow.active || grow.count >= grow.tiles.length) setupGrow();
+      grow.playing = true; grow.last = 0;
+      cancelAnimationFrame(grow.raf);
+      grow.raf = requestAnimationFrame(growLoop);
+      refresh();
+    }
+    function pauseGrow() {
+      grow.playing = false;
+      cancelAnimationFrame(grow.raf); grow.raf = 0;
+      refresh();
+    }
+    function exitGrow() {
+      grow.playing = false;
+      cancelAnimationFrame(grow.raf); grow.raf = 0;
+      grow.active = false; grow.tiles = null;
+      st.s = S0; st.vx = 0; st.vy = 0;
+      refresh();
+    }
+    function restartGrow() {
+      const was = grow.playing;
+      grow.playing = false; cancelAnimationFrame(grow.raf); grow.raf = 0;
+      setupGrow();
+      if (was) playGrow(); else refresh();
+    }
+    growBtn.addEventListener('click', () => (grow.playing ? pauseGrow() : playGrow()));
+    growReset.addEventListener('click', exitGrow);
+    growSpeedBtns.forEach(b => b.addEventListener('click', () => { grow.speed = Number(b.dataset.gspeed); refresh(); }));
+    $('#axes-btn').addEventListener('click', () => { st.axes = !st.axes; refresh(); });
+
+    function updateGrowUI() {
+      growBtn.setAttribute('aria-pressed', String(grow.playing));
+      growBtn.textContent = grow.playing ? '❚❚ 멈추기'
+        : grow.active && grow.count < grow.tiles.length ? '▶ 계속 그리기' : '▶ 점에서부터 그리기';
+      growReset.disabled = !grow.active;
+      growSpeedBtns.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.gspeed) === grow.speed)));
+      $('#axes-btn').setAttribute('aria-pressed', String(st.axes));
+      growOut.hidden = !grow.active;
+      if (!grow.active) return;
+      const nv = grow.verts.size, nh = grow.hidKeys.size, ns = grow.same.length - 1, o = origin();
+      const note = nv > 24 && nh * 4 < nv ? ' <span class="good">(더 늘지 않아요)</span>' : nh === nv && nv > 1 ? ' (점마다 하나씩 늘어요)' : '';
+      let html = '마름모 <b>' + fmt(grow.count) + '</b>개 · 꼭짓점 <b>' + fmt(nv) + '</b>개' +
+        '<br>숨은 자리: <b>' + fmt(nh) + '</b>군데' + note +
+        '<br>처음 점과 숨은 자리가 같은 점: <b>' + fmt(ns) + '</b>개' + (ns > 0 ? ' (노란 점)' : '');
+      if (grow.newest) {
+        const v = grow.newest;
+        html += '<br>새 점의 좌표: <b>(' + v.dK.map(fk).join(', ') + ')</b>' +
+          '<br>평면 위 자리: (' + fx(v.x - o.x) + ', ' + fx(v.y - o.y) + ')' +
+          '<br>숨은 자리: (' + fx(v.h[0]) + ', ' + fx(v.h[1]) + ')' + (v.same ? ' <span class="good">처음 점과 같아요</span>' : '');
+      }
+      growOut.innerHTML = html;
+    }
+
     /* ── 밀기 애니메이션 ── */
     let raf = 0, t0 = 0, base = 0;
     function loop(ts) {
@@ -1144,20 +1504,32 @@
       st.N = Number(nSlider.value);
       st.t = gammaParts(st.N).d ? st.t : 0;
       if (st.tool === 'overlay') { st.ovMsg = ''; [st.ox, st.oy] = snapOffset(st.ox, st.oy); }
+      if (grow.active) { restartGrow(); return; }
       refresh();
     });
     phSlider.addEventListener('input', () => {
       if (st.playing) stopPlay();
       st.t = Number(phSlider.value);
       refreshToolStateForT();
+      if (grow.active) { restartGrow(); return; }
       refresh();
     });
-    phPlay.addEventListener('click', () => (st.playing ? stopPlay() : startPlay()));
-    phZero.addEventListener('click', () => { if (st.playing) stopPlay(); st.t = 0; refreshToolStateForT(); refresh(); });
+    phPlay.addEventListener('click', () => {
+      if (st.playing) { stopPlay(); return; }
+      if (grow.active) exitGrow();
+      startPlay();
+    });
+    phZero.addEventListener('click', () => {
+      if (st.playing) stopPlay();
+      st.t = 0; refreshToolStateForT();
+      if (grow.active) { restartGrow(); return; }
+      refresh();
+    });
 
     modeBtns.forEach(b => b.addEventListener('click', () => {
       st.mode = b.dataset.mode;
       if (st.mode !== 'tiles' && travel.on) stopTravel();
+      if (st.mode !== 'tiles' && grow.active) { exitGrow(); st.mode = b.dataset.mode; }
       refresh();
     }));
 
@@ -1169,12 +1541,13 @@
       const dt = travel.last ? Math.min(0.1, (ts - travel.last) / 1000) : 0;
       travel.last = ts;
       st.vx += Math.cos(TR_ANG) * TR_SPEED * dt;
-      st.vy -= Math.sin(TR_ANG) * TR_SPEED * dt;
+      st.vy += Math.sin(TR_ANG) * TR_SPEED * dt;
       travel.dist += TR_SPEED * dt;
       refresh();
       travel.raf = requestAnimationFrame(travelLoop);
     }
     function startTravel() {
+      if (grow.active) exitGrow();
       travel.on = true; travel.dist = 0; travel.last = 0;
       st.mode = 'tiles'; st.tool = null;
       travelBtn.setAttribute('aria-pressed', 'true'); travelBtn.textContent = '❚❚ 멈추기';
@@ -1194,6 +1567,7 @@
 
     toolBtns.forEach(b => b.addEventListener('click', () => {
       if (travel.on) stopTravel();
+      if (grow.active) exitGrow();
       const tool = b.dataset.tool;
       st.tool = st.tool === tool ? null : tool;
       st.ovMsg = '';
@@ -1231,6 +1605,7 @@
     cv.addEventListener('pointerdown', e => {
       if (st.mode !== 'tiles') return;
       if (travel.on) stopTravel();
+      if (grow.playing) pauseGrow();
       cv.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1) startDrag(e.clientX, e.clientY);
@@ -1246,16 +1621,16 @@
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pinch && pointers.size >= 2) {
         const [a, b] = [...pointers.values()];
-        st.s = clamp(pinch.s * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, 10, 90);
+        st.s = clamp(pinch.s * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, sMin(), 90);
         requestDraw();
       } else if (drag) {
         const dx = (e.clientX - drag.x) / st.s, dy = (e.clientY - drag.y) / st.s;
         if (st.tool === 'overlay') {
-          [st.ox, st.oy] = snapOffset(drag.ox + dx, drag.oy + dy);
+          [st.ox, st.oy] = snapOffset(drag.ox + dx, drag.oy - dy);
           st.ovMsg = '';
           updateUI();
         } else {
-          st.vx = drag.vx - dx; st.vy = drag.vy - dy;
+          st.vx = drag.vx - dx; st.vy = drag.vy + dy;
           if (st.tool === 'count') updateUI();
         }
         requestDraw();
@@ -1274,16 +1649,18 @@
       e.preventDefault();
       const r = cv.getBoundingClientRect();
       const mx = e.clientX - r.left, my = e.clientY - r.top;
-      const wx = st.vx + (mx - W / 2) / st.s, wy = st.vy + (my - H / 2) / st.s;
-      st.s = clamp(st.s * Math.exp(-e.deltaY * 0.0015), 10, 90);
-      if (st.tool !== 'overlay') { st.vx = wx - (mx - W / 2) / st.s; st.vy = wy - (my - H / 2) / st.s; }
+      if (grow.playing) pauseGrow();
+      const wx = st.vx + (mx - W / 2) / st.s, wy = st.vy - (my - H / 2) / st.s;
+      st.s = clamp(st.s * Math.exp(-e.deltaY * 0.0015), sMin(), 90);
+      if (st.tool !== 'overlay') { st.vx = wx - (mx - W / 2) / st.s; st.vy = wy + (my - H / 2) / st.s; }
       if (st.tool) updateUI();
       requestDraw();
     }, { passive: false });
 
-    $('#zoom-in').addEventListener('click', () => { st.s = clamp(st.s * 1.25, 10, 90); requestDraw(); });
-    $('#zoom-out').addEventListener('click', () => { st.s = clamp(st.s / 1.25, 10, 90); requestDraw(); });
+    $('#zoom-in').addEventListener('click', () => { if (grow.playing) pauseGrow(); st.s = clamp(st.s * 1.25, sMin(), 90); refresh(); });
+    $('#zoom-out').addEventListener('click', () => { if (grow.playing) pauseGrow(); st.s = clamp(st.s / 1.25, sMin(), 90); refresh(); });
     $('#zoom-reset').addEventListener('click', () => {
+      if (grow.active) { exitGrow(); return; }
       st.s = S0; st.vx = 0; st.vy = 0;
       if (st.tool === 'overlay') { st.ocx = 0; st.ocy = 0; [st.ox, st.oy] = snapOffset(3.2, 1.7); st.ovMsg = ''; }
       refresh();
@@ -1299,7 +1676,7 @@
       updateUI();
       draw();
     }
-    function onHide() { if (st.playing) stopPlay(); if (travel.on) stopTravel(); }
+    function onHide() { if (st.playing) stopPlay(); if (travel.on) stopTravel(); if (grow.playing) pauseGrow(); }
 
     return { draw: onShow, hide: onHide, requestDraw, spark: () => { if (!cntReadout.hidden) updateCount(); } };
   })();

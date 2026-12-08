@@ -2,6 +2,7 @@
   과학 갤러리 데이터
   - 소재의 원본은 '갤러리 소재 목록.md'예요. 여기는 화면에 보이는 내용만 담아요.
   - 카드를 완성하면 page에 카드 파일 경로를 적어요. page가 null이면 '준비 중'으로 보여요.
+  - 아직 고치는 중인 카드는 beta: true를 붙이면 '시험판'으로 보여요.
   - 관을 열려면 open을 true로 바꿔요.
 */
 window.GALLERY = {
@@ -32,9 +33,9 @@ window.GALLERY = {
   ],
 
   cards: [
-    { id: '1-1', hall: 1, title: '준결정', fields: ['chem'], math: ['무리수', '삼각비', '대칭'],
+    { id: '1-1', hall: 1, title: '준결정', fields: ['chem'], math: ['무리수', '피보나치 수', '삼각비', '대칭'],
       line: '반복되지 않는데도 질서가 있는 결정이에요. 격자 방향을 늘려 가며 언제 반복이 멈추는지 찾아봐요.',
-      thumb: 'quasicrystal', page: null },
+      thumb: 'quasicrystal', page: 'cards/1-1-quasicrystal.html', beta: true },
     { id: '1-2', hall: 1, title: '수소 스펙트럼', fields: ['chem', 'space'], math: ['제곱수', '유리수'],
       line: '수소가 내는 빛은 왜 몇 가닥의 선뿐일까요? 에너지 준위의 1/n² 규칙 하나로 선의 자리를 그려요.',
       thumb: 'spectrum', page: null },

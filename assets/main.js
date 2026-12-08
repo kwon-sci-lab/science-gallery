@@ -117,7 +117,7 @@
 
     const meta = el('div', { class: 'card-meta' }, [el('span', { class: 'card-no', text: c.id })]);
     c.fields.forEach(f => meta.appendChild(el('span', { class: 'field-tag', 'data-field': f, text: fieldName(f) })));
-    meta.appendChild(el('span', { class: 'card-state' + (ready ? ' is-ready' : ''), text: ready ? '열어 보기 →' : '준비 중' }));
+    meta.appendChild(el('span', { class: 'card-state' + (ready ? ' is-ready' : ''), text: ready ? (c.beta ? '시험판 열어 보기 →' : '열어 보기 →') : '준비 중' }));
 
     const tags = el('ul', { class: 'math-tags', 'aria-label': '수학 주제' });
     c.math.forEach(t => tags.appendChild(el('li', { text: t })));
@@ -146,11 +146,12 @@
     $('.empty').hidden = list.length > 0;
 
     const total = hallCards().length;
-    const ready = hallCards().filter(c => c.page).length;
+    const ready = hallCards().filter(c => c.page && !c.beta).length;
+    const beta = hallCards().filter(c => c.page && c.beta).length;
     const filtered = state.field !== 'all' || state.math !== 'all';
     $('.result-count').textContent = filtered
       ? '카드 ' + total + '장 중 ' + list.length + '장'
-      : '카드 ' + total + '장 · 완성 ' + ready + '장';
+      : '카드 ' + total + '장 · 완성 ' + ready + '장' + (beta ? ' · 시험판 ' + beta + '장' : '');
 
     drawThumbs();
   }

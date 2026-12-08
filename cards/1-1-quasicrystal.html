@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1-1 준결정 · 과학 갤러리</title>
+<meta name="description" content="반복되지 않는데도 질서가 있는 결정. 기울기와 격자 방향 수를 바꾸며 언제 반복이 멈추는지 찾아보는 시뮬레이터">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1020'/%3E%3Cpath d='M16 4l7 12-7 12-7-12z' fill='%23ffa94d'/%3E%3Cpath d='M16 4l7 12h-14z' fill='%23ffd8a8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/card.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="../index.html#hall-1">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="#0b1020"/>
+        <path d="M16 4l7 12-7 12-7-12z" fill="#ffa94d"/>
+        <path d="M16 4l7 12h-14z" fill="#ffd8a8"/>
+      </svg>
+      <span>과학 갤러리</span>
+    </a>
+    <nav class="topnav" aria-label="바로 가기">
+      <a href="../index.html#hall-1">← 1관</a>
+      <a href="#explain">규칙 보기</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap card-page">
+  <p class="crumb"><a href="../index.html#hall-1">1관 · 유리수와 무리수</a> <span class="card-no">1-1</span></p>
+  <h1 class="card-title">준결정</h1>
+  <p class="card-sub">반복되지 않는데도 질서가 있는 결정이 있을까요?</p>
+  <div class="card-tags">
+    <span class="field-tag" data-field="chem">화학</span>
+    <span>#무리수</span><span>#피보나치 수</span><span>#삼각비</span><span>#대칭</span>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="시뮬레이터 고르기">
+    <button class="tab" role="tab" id="tab-line" aria-controls="panel-line" aria-selected="true" data-tab="line">① 한 줄 결정 <small>몸풀기</small></button>
+    <button class="tab" role="tab" id="tab-plane" aria-controls="panel-plane" aria-selected="false" tabindex="-1" data-tab="plane">② 평면 결정</button>
+  </div>
+
+  <!-- ① 한 줄 결정 -->
+  <section class="sim" id="panel-line" role="tabpanel" aria-labelledby="tab-line" data-panel="line">
+    <div class="sim-stage">
+      <canvas id="line-canvas" role="img" aria-label="정사각형 격자 위에 기울어진 띠와 직선을 긋고, 띠 안의 격자점을 직선 위로 떨어뜨리는 그림"></canvas>
+      <canvas id="chain-canvas" role="img" aria-label="직선 위에 생긴 원자 줄과, 긴 간격과 짧은 간격을 색으로 나타낸 300칸짜리 띠"></canvas>
+      <p class="stage-status" id="line-status" aria-live="polite"></p>
+    </div>
+
+    <div class="sim-controls">
+      <div class="ctl">
+        <div class="ctl-row">
+          <label for="slope">직선의 기울기</label>
+          <output class="big-out" id="slope-out" for="slope">0.500</output>
+        </div>
+        <input type="range" id="slope" min="0.3" max="0.9" step="0.001" value="0.5">
+        <div class="presets" id="slope-presets" aria-label="기울기 바로 고르기"></div>
+        <p class="note">띠 안에 들어온 격자점(흰 점)만 직선 위로 떨어뜨려요. 가로로 한 칸 가면 긴 간격 L, 세로로 한 칸 가면 짧은 간격 S가 돼요.</p>
+      </div>
+
+      <div class="ctl">
+        <h3>재 보기</h3>
+        <div class="tool-list">
+          <button type="button" class="tool-btn" id="line-arrow-btn" aria-pressed="false">↗ 똑같아지는 화살표 찾기</button>
+          <button type="button" class="tool-btn" id="line-count-btn" aria-pressed="false"># 긴 칸·짧은 칸 세기</button>
+        </div>
+        <div class="readout" id="line-readout" hidden></div>
+      </div>
+
+      <div class="question">
+        <h3>생각해 볼 질문</h3>
+        <ol>
+          <li>기울기를 바꾸며 '되풀이' 표시가 사라지는 값을 찾아보세요. 3/5와 0.618…(황금비)은 무엇이 다른가요?</li>
+          <li>1/2 → 2/3 → 3/5 → 5/8 → 8/13을 차례로 눌러 보세요. 되풀이되는 길이는 어떻게 바뀌고, 기울기는 어떤 수에 다가가나요?</li>
+          <li class="deep">더 생각하기: 슬라이더로 0.618을 맞춘 것과 '0.618…(황금비)' 단추는 화면에서 똑같아 보여요. 정말 같은 걸까요?</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- ② 평면 결정 -->
+  <section class="sim" id="panel-plane" role="tabpanel" aria-labelledby="tab-plane" data-panel="plane" hidden>
+    <div class="sim-stage">
+      <canvas id="plane-canvas" role="img" aria-label="마름모 타일로 덮인 평면 무늬"></canvas>
+      <div class="stage-tools">
+        <button type="button" id="zoom-in" aria-label="크게 보기">＋</button>
+        <button type="button" id="zoom-out" aria-label="작게 보기">－</button>
+        <button type="button" id="zoom-reset" aria-label="처음 위치로">⟲</button>
+        <button type="button" id="fullscreen" aria-label="화면 가득 보기">⛶</button>
+      </div>
+      <p class="stage-status" id="plane-status" aria-live="polite"></p>
+    </div>
+
+    <div class="sim-controls">
+      <div class="ctl">
+        <div class="ctl-row">
+          <label for="n-slider">격자 방향 수 N</label>
+          <output class="big-out" id="n-out" for="n-slider">5</output>
+        </div>
+        <input type="range" id="n-slider" min="2" max="8" step="1" value="5">
+        <div class="ticks" aria-hidden="true"><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
+        <p class="note">방향이 다른 평행선 묶음 N개를 겹치고, 선과 선이 만나는 곳마다 마름모를 하나씩 놓아 만든 무늬예요.</p>
+      </div>
+
+      <div class="ctl">
+        <h3>격자 밀기 <span class="lvl">심화</span></h3>
+        <input type="range" id="phason" min="-1" max="1" step="0.005" value="0" aria-label="격자 밀기">
+        <div class="row-btns">
+          <button type="button" class="tool-btn" id="phason-play" aria-pressed="false">▶ 저절로 밀기</button>
+          <button type="button" class="tool-btn" id="phason-zero">처음으로</button>
+        </div>
+        <p class="note" id="phason-note">평행선 묶음을 조금씩 밀어요. 무늬 전체가 움직이나요, 아니면 일부만 바뀌나요?</p>
+      </div>
+
+      <div class="ctl">
+        <h3>보는 화면</h3>
+        <div class="seg" role="group" aria-label="보는 화면">
+          <button type="button" data-mode="tiles" aria-pressed="true">타일 무늬</button>
+          <button type="button" data-mode="diffraction" aria-pressed="false">회절 무늬</button>
+        </div>
+        <div class="seg" role="group" aria-label="색 칠하기" id="color-seg" style="margin-top:8px">
+          <button type="button" data-color="shape" aria-pressed="true">모양별 색</button>
+          <button type="button" data-color="dir" aria-pressed="false">방향별 색</button>
+        </div>
+        <div id="dif-controls" hidden>
+          <div class="ctl-row" style="margin-top:12px">
+            <label for="rot">돌려 보기</label>
+            <output class="mid-out" id="rot-out" for="rot">0°</output>
+          </div>
+          <input type="range" id="rot" min="0" max="90" step="0.5" value="0">
+          <p class="note">돌린 무늬(주황)를 원래 무늬(하늘색)에 겹쳐요. 점이 다시 하얗게 겹치는 각도를 찾아보세요.</p>
+          <div class="row-btns">
+            <button type="button" class="tool-btn" id="disorder-btn" aria-pressed="false">비교: 무질서한 원자</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ctl" id="measure-ctl">
+        <h3>재 보기</h3>
+        <div class="tool-list">
+          <button type="button" class="tool-btn" data-tool="overlay" aria-pressed="false">⧉ 겹쳐 보기: 같은 무늬가 또 있나?</button>
+          <button type="button" class="tool-btn" data-tool="count" aria-pressed="false"># 타일 세기: 모양별 개수</button>
+        </div>
+        <div class="readout" id="overlay-readout" hidden>
+          <div id="overlay-text"></div>
+          <div class="row-btns"><button type="button" class="tool-btn" id="overlay-best">가장 잘 겹치는 자리 찾기</button></div>
+        </div>
+        <div class="readout" id="count-readout" hidden>
+          <div class="ctl-row">
+            <label for="count-r">세는 범위(반지름)</label>
+            <output class="mid-out" id="count-r-out" for="count-r">12</output>
+          </div>
+          <input type="range" id="count-r" min="2" max="50" step="0.5" value="12">
+          <div id="count-text"></div>
+          <canvas id="count-spark" aria-label="세는 범위를 넓힐 때 개수 비가 바뀌는 모습"></canvas>
+        </div>
+      </div>
+
+      <div class="question">
+        <h3>생각해 볼 질문</h3>
+        <ol>
+          <li>N을 2부터 하나씩 올려 보세요. N이 몇부터 무늬가 반복되지 않나요?</li>
+          <li>반복이 없는데도 '질서가 있다'고 말할 증거를 '재 보기'와 '회절 무늬'로 두 가지 찾아보세요.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- 설명 -->
+  <section class="explain" id="explain" aria-label="설명">
+    <details id="rule-line">
+      <summary>규칙 보기 ① 한 줄 결정 <small>수학</small></summary>
+      <div class="explain-body">
+        <h4>분수 기울기면 되풀이된다</h4>
+        <p>기울기가 분수 <span class="formula">p/q</span>이면, 띠를 가로로 q칸·세로로 p칸 옮겨도 띠가 자기 자신과 딱 겹쳐요. 그래서 긴 간격 q개와 짧은 간격 p개, 모두 <span class="formula">p+q칸</span>마다 똑같은 줄이 되풀이돼요. '똑같아지는 화살표'가 바로 (q, p)예요.</p>
+        <p>기울기가 무리수이면 그런 화살표가 없어요. 띠를 어떻게 옮겨도 처음과 똑같아지지 않으니, 줄도 끝까지 되풀이되지 않아요.</p>
+
+        <h4>황금비로 다가가는 분수</h4>
+        <table class="math-table">
+          <thead><tr><th>기울기</th><th>소수</th><th>되풀이 길이</th></tr></thead>
+          <tbody>
+            <tr><td>1/2</td><td>0.500</td><td>3칸</td></tr>
+            <tr><td>2/3</td><td>0.667</td><td>5칸</td></tr>
+            <tr><td>3/5</td><td>0.600</td><td>8칸</td></tr>
+            <tr><td>5/8</td><td>0.625</td><td>13칸</td></tr>
+            <tr><td>8/13</td><td>0.615…</td><td>21칸</td></tr>
+            <tr><td>1/φ</td><td>0.618…</td><td>되풀이 없음</td></tr>
+          </tbody>
+        </table>
+        <p>되풀이 길이 3, 5, 8, 13, 21은 피보나치 수예요. 분수가 0.618…에 가까워질수록 되풀이가 길어지고, 끝내 무리수가 되면 되풀이가 사라져요. 실제로 준결정과 성분이 비슷한 물질에서는 되풀이 단위가 아주 큰 보통 결정('근사 결정')이 생기기도 해요.</p>
+        <p>긴 칸 수 ÷ 짧은 칸 수 = 1 ÷ 기울기예요. 기울기가 0.618…이면 이 값이 1.618…(황금비 φ)이 돼요.</p>
+
+        <h4>0.618과 0.618…은 다르다 <span class="deep-tag">심화</span></h4>
+        <p>슬라이더의 0.618은 618/1000 = 309/500인 분수예요. 그래서 309+500 = 809칸마다 되풀이돼요. 화면에 보이는 300칸보다 길어서 되풀이가 보이지 않을 뿐이에요. 황금비 단추는 끝까지 되풀이되지 않아요.</p>
+        <p>이 줄을 만드는 다른 방법도 있어요. L을 LS로, S를 L로 바꾸는 일을 되풀이하면 L → LS → LSL → LSLLS → LSLLSLSL…이 나오는데, 이것이 황금비 기울기의 줄과 같아요('피보나치 사슬').</p>
+      </div>
+    </details>
+
+    <details id="rule-plane">
+      <summary>규칙 보기 ② 평면 결정 <small>수학</small></summary>
+      <div class="explain-body">
+        <h4>반복을 정하는 수: 2cos(180°/N)</h4>
+        <p>방향이 N개인 격자로 만든 무늬는 360° ÷ 2N씩 돌리면 같은 모습이 되는 '2N겹 대칭'을 가져요(회절 무늬에서 확인할 수 있어요). 이 무늬가 반복될 수 있는지는 <span class="formula">2cos(180°/N)</span>이 정수인지로 정해져요.</p>
+        <table class="math-table" id="twocos-table">
+          <thead><tr><th>N</th><th>대칭</th><th>2cos(180°/N)</th><th>반복</th></tr></thead>
+          <tbody>
+            <tr data-n="2"><td>2</td><td>4겹</td><td>0</td><td class="yes">반복돼요</td></tr>
+            <tr data-n="3"><td>3</td><td>6겹</td><td>1</td><td class="yes">반복돼요</td></tr>
+            <tr data-n="4"><td>4</td><td>8겹</td><td>√2 = 1.414…</td><td class="no">반복 없음</td></tr>
+            <tr data-n="5"><td>5</td><td>10겹</td><td>(1+√5)/2 = 1.618… (황금비)</td><td class="no">반복 없음</td></tr>
+            <tr data-n="6"><td>6</td><td>12겹</td><td>√3 = 1.732…</td><td class="no">반복 없음</td></tr>
+            <tr data-n="7"><td>7</td><td>14겹</td><td>1.801…</td><td class="no">반복 없음</td></tr>
+            <tr data-n="8"><td>8</td><td>16겹</td><td>√(2+√2) = 1.847…</td><td class="no">반복 없음</td></tr>
+          </tbody>
+        </table>
+
+        <h4>왜 정수여야 할까 <span class="deep-tag">심화</span></h4>
+        <p>반복되는 격자를 돌려서 다시 겹치게 하려면, 돌린 뒤의 격자점도 정수 좌표로 나타낼 수 있어야 해요. 돌리기를 정수 좌표로 적으면 그 대각선 위 두 수의 합이 꼭 2cos(돌린 각)이 되므로, 이 값도 정수여야 해요. 그래서 반복되는 결정이 가질 수 있는 회전 대칭은 1·2·3·4·6겹뿐이에요(결정학적 제한). 5겹, 8겹, 10겹, 12겹은 '금지된 대칭'이에요.</p>
+        <p>주의: "정오각형 타일로는 바닥을 빈틈없이 덮을 수 없다"(108° × 3 = 324°)는 비슷해 보이지만 다른 이야기예요. 펜로즈 무늬도 정오각형이 아니라 마름모로 덮어요.</p>
+
+        <h4>타일 개수의 비도 같은 수</h4>
+        <p>평행선 두 묶음이 만나는 점의 수는 두 묶음 사이 각의 sin값에 비례해요. N=5에서 두꺼운 마름모(72°)와 얇은 마름모(36°)의 개수 비는</p>
+        <p><span class="formula">sin72° ÷ sin36° = 2cos36° = 1.618…</span></p>
+        <p>반복을 정하는 수와 같은 황금비예요. '타일 세기'에서 범위를 넓힐수록 이 값에 다가가요.</p>
+
+        <h4>어떻게 만든 무늬인가 <span class="deep-tag">심화</span></h4>
+        <p>방향이 180°×j/N(j = 0, 1, …, N−1)인 평행선 묶음 N개를 간격 1로 겹쳐요. 선 두 개가 만나는 점 하나가 마름모 하나가 되고, 마름모의 각은 두 묶음 사이의 각이에요(드브라위, 1981). '격자 밀기'는 묶음마다 선을 조금씩 미는 것이에요. 이것은 높은 차원(N=5면 5차원)의 격자를 무리수 방향으로 잘라 평면에 비춘 것과 같아요. 한 줄 결정이 2차원 격자를 무리수 기울기로 자른 것과 같은 원리예요.</p>
+      </div>
+    </details>
+
+    <details id="science">
+      <summary>과학 이야기 <small>셰흐트만과 금지된 대칭</small></summary>
+      <div class="explain-body">
+        <h4>"이런 건 있을 수 없어"</h4>
+        <p>1982년 4월 8일 아침, 이스라엘의 화학자 단 셰흐트만은 알루미늄과 망가니즈를 녹였다가 급히 식힌 합금을 전자 현미경으로 보고 있었어요. 전자를 쏘아 얻은 회절 무늬가 36°씩 돌릴 때마다 같아지는 <strong>10겹 대칭</strong>이었어요. 반복되는 결정에서는 나올 수 없는 대칭이라, 그는 공책에 물음표 세 개를 적었어요.</p>
+        <p>급히 식히면 원자가 무질서하게 굳어야 하는데, 선명한 점무늬는 원자가 질서 있게 놓였다는 뜻이었어요. 결정을 돌려 보는 실험으로, 결정 자체는 5겹 대칭이고 회절 무늬에서는 10겹으로 보인다는 것도 확인했어요.</p>
+
+        <h4>반대와 놀림</h4>
+        <p>많은 과학자가 두 결정이 붙은 '쌍정'일 뿐이라며 반대했고, 놀리는 사람도 있었어요. 연구실장은 결정학 교과서를 건네며 읽어 보라고 했고, 결국 연구팀을 떠나 달라고 했어요. 셰흐트만은 교과서보다 자기 실험을 믿었어요.</p>
+        <p>1984년 11월, 동료들과 함께 낸 논문이 발표되었어요. 같은 해 크리스마스이브에 물리학자 레빈과 스타인하트가 이런 물질에 '준결정'이라는 이름을 붙였어요. 그보다 앞서 수학자 펜로즈는 두꺼운 마름모와 얇은 마름모 두 가지로 반복 없는 무늬를 만들었고, 결정학자 매케이는 펜로즈 무늬의 점에 원자를 놓고 회절 무늬를 구해 10겹 점무늬를 얻었어요. 이 시뮬레이터의 '회절 무늬'가 바로 그 계산이에요.</p>
+
+        <h4>결정의 정의가 바뀌다</h4>
+        <p>1992년 국제결정학연합은 결정의 정의를 '원자가 규칙적으로 <em>반복</em>되는 고체'에서 <strong>'회절 무늬가 뚜렷한 점으로 나오는 고체'</strong>로 바꿨어요. 반복은 없어도 질서는 있을 수 있다는 것을 받아들인 거예요. 셰흐트만은 2011년 노벨 화학상을 받았어요.</p>
+
+        <h4>자연과 생활 속 준결정</h4>
+        <ul>
+          <li>2009년, 러시아 동부 하티르카강에서 얻은 시료에서 자연 준결정이 처음 발견되었어요. 알루미늄·구리·철로 된 광물로, 이름은 이코사헤드라이트예요.</li>
+          <li>아주 튼튼한 어떤 강철 속에는 단단한 준결정 알갱이가 갑옷처럼 박혀 있어요. 이 강철로 면도날과 눈 수술용 가는 바늘을 만들어요.</li>
+          <li>준결정은 아주 단단하지만 유리처럼 잘 깨지고, 열과 전기가 잘 통하지 않으며, 표면에 잘 달라붙지 않아요. 프라이팬 코팅, 엔진 단열, LED 부품에 쓰려는 연구가 이어지고 있어요.</li>
+          <li>스페인 알함브라 궁전과 이란 다르브이이맘 성소 같은 중세 이슬람 건축의 반복 없는 무늬는, 원자 수준의 준결정 구조를 이해하는 데 도움을 주었어요.</li>
+        </ul>
+        <p class="src">출처: 2011년 노벨 화학상 공식 자료(nobelprize.org의 보도자료와 대중용 설명 'Crystals of golden proportions').</p>
+      </div>
+    </details>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <p>과학 갤러리 · 1관 유리수와 무리수 · 1-1 준결정</p>
+    <p>모든 그림은 브라우저에서 직접 계산해 그려요.</p>
+  </div>
+</footer>
+
+<script src="1-1-quasicrystal.js"></script>
+</body>
+</html>

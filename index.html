@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>과학 갤러리 · 수학이 그리는 과학 무늬</title>
+<meta name="description" content="같은 수학이 화학·물리·생명·지구·천체과학에서 되풀이해 그리는 무늬를 직접 움직여 보는 갤러리">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1020'/%3E%3Cpath d='M16 4l7 12-7 12-7-12z' fill='%23ffa94d'/%3E%3Cpath d='M16 4l7 12h-14z' fill='%23ffd8a8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="./">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="#0b1020"/>
+        <path d="M16 4l7 12-7 12-7-12z" fill="#ffa94d"/>
+        <path d="M16 4l7 12h-14z" fill="#ffd8a8"/>
+      </svg>
+      <span>과학 갤러리</span>
+    </a>
+    <nav class="topnav" aria-label="바로 가기">
+      <a href="#halls">전시관</a>
+      <a href="#about">카드 보는 법</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <div class="hero-text">
+      <p class="eyebrow">과학 갤러리</p>
+      <h1>수학이 그리는<br>과학 무늬</h1>
+      <p class="lead">결정 속 원자, 해바라기 씨앗, 행성의 궤도. 서로 다른 과학에서 같은 수학이 같은 무늬를 그려요. 값을 바꿔 보며 그 규칙을 직접 찾아보세요.</p>
+      <a class="btn" href="#halls">전시관 둘러보기</a>
+    </div>
+    <figure class="hero-screen">
+      <canvas id="hero-canvas" role="img" aria-label="천천히 도는 펜로즈 타일링. 두 가지 마름모가 끝없이 이어지지만 똑같이 반복되지 않는다."></canvas>
+      <figcaption>펜로즈 타일링 · 끝없이 이어지지만 똑같이 반복되지 않아요 <span class="cap-no">1-1</span></figcaption>
+    </figure>
+  </section>
+
+  <section id="halls" class="wrap halls" aria-labelledby="halls-title">
+    <h2 id="halls-title" class="section-title">전시관</h2>
+    <p class="section-sub">같은 수학이 나타나는 과학 현상을 한 관에 모았어요.</p>
+    <div class="hall-list"></div>
+  </section>
+
+  <section class="wrap hall-view" aria-live="polite">
+    <div class="hall-head">
+      <p class="hall-badge"></p>
+      <h2 class="hall-title"></h2>
+      <div class="math-note">
+        <span class="math-note-label">수학 연결</span>
+        <p class="math-note-text"></p>
+      </div>
+    </div>
+
+    <div class="filters">
+      <div class="filter-group">
+        <span class="filter-label" id="field-label">분야</span>
+        <div class="chips" data-group="field" role="group" aria-labelledby="field-label"></div>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label" id="math-label">수학</span>
+        <div class="chips" data-group="math" role="group" aria-labelledby="math-label"></div>
+      </div>
+    </div>
+
+    <p class="result-count"></p>
+    <div class="card-grid"></div>
+    <div class="empty" hidden>
+      <p>조건에 맞는 카드가 없어요.</p>
+      <button type="button" class="btn-ghost" data-action="reset">거르기 풀기</button>
+    </div>
+  </section>
+
+  <section id="about" class="wrap about" aria-labelledby="about-title">
+    <h2 id="about-title" class="section-title">카드 한 장에는</h2>
+    <ol class="about-list">
+      <li><strong>움직이는 그림</strong><span>슬라이더로 값을 바꾸면 무늬가 바로 달라져요.</span></li>
+      <li><strong>원리</strong><span>무엇이 이 무늬를 만드는지 두세 줄로 설명해요.</span></li>
+      <li><strong>수학 연결</strong><span>어떤 수학이 숨어 있는지 알려 줘요.</span></li>
+      <li><strong>분야와 성취기준</strong><span>화학·물리·생명·지구·천체 중 어디에 속하는지, 통합과학 어디와 닿는지 적어 두었어요.</span></li>
+      <li><strong>생각해 볼 질문</strong><span>값을 바꿔 보며 답을 찾는 질문이 한두 개 있어요.</span></li>
+    </ol>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <p>과학 갤러리 · 고1 통합과학 수업 도입과 탐구 활동을 위해 만들었어요.</p>
+    <p>모든 그림은 브라우저에서 직접 계산해 그려요.</p>
+  </div>
+</footer>
+
+<noscript><p class="noscript">이 갤러리는 자바스크립트를 켜야 그림이 보여요.</p></noscript>
+
+<script src="assets/data.js"></script>
+<script src="assets/thumbs.js"></script>
+<script src="assets/main.js"></script>
+</body>
+</html>

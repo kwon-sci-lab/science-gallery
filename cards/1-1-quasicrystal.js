@@ -1585,8 +1585,9 @@
       ctx.fillRect(0, 0, SW, SH);
       if (!grow.active) return;
       const N = st.N, V = grow.verts, ox = grow.ox, oy = grow.oy;
-      const RC = clamp(grow.radius, 2.5, 7), tgt = (Math.min(SW, SH) / 2 - 30) / (RC + 1.3);   // 원점 둘레 반지름 7칸까지만 보여 준다
-      if (sp.auto) sp.s = grow.playing ? sp.s + (tgt - sp.s) * 0.08 : tgt;
+      // 그린 것을 다 보여 주고, 그림이 커지면 왼쪽 평면 그림처럼 뒤로 물러난다
+      const RC = Math.max(grow.radius, 2.5), tgt = (Math.min(SW, SH) / 2 - 30) / (RC + 1.3);
+      if (sp.auto) sp.s = grow.playing ? Math.min(tgt, sp.s + (tgt - sp.s) * 0.08) : tgt;   // 물러날 때는 바로(그림이 밖으로 삐져나가지 않게)
       const s = sp.s, zLo = ZC * grow.hMin, zHi = ZC * grow.hMax, zF = zLo - 1.3, zc = (zF + zHi) / 2;
       const cyw = Math.cos(sp.yaw), syw = Math.sin(sp.yaw), cp = Math.cos(sp.pitch), spi = Math.sin(sp.pitch);
       const cx0 = SW / 2, cy0 = SH / 2 + 8;
@@ -1594,9 +1595,8 @@
         const xr = x * cyw - y * syw, yr = x * syw + y * cyw, zz = z - zc;
         return [cx0 + s * xr, cy0 - s * (yr * spi + zz * cp), yr * cp - zz * spi];
       };
-      const pos = i => { const v = V[i]; return P(v.x - ox, v.y - oy, ZC * v.h[0]); };
-      const R = RC + 0.5, R2 = R * R;
-      const inR = (x, y) => (x - ox) ** 2 + (y - oy) ** 2 <= R2;
+      const pc = [];   // 이번 그림에서 꼭짓점마다 한 번만 계산
+      const pos = i => pc[i] || (pc[i] = P(V[i].x - ox, V[i].y - oy, ZC * V[i].h[0]));
       const L = RC + 1.3;
       const quad = (z, fill, stroke) => {
         const c = [[-L, -L], [L, -L], [L, L], [-L, L]].map(([x, y]) => P(x, y, z));
@@ -1607,12 +1607,27 @@
 
       // 바닥 = 2차원 평면. 무늬는 위의 점들을 바닥으로 떨어뜨린 그림자예요
       quad(zF, 'rgba(255,255,255,.035)', 'rgba(255,255,255,.14)');
-      ctx.globalAlpha = 0.4;
+      const tc = new Map();   // 마름모 색(바닥용, 빛 받은 면용)은 (j, k)마다 한 번만 만든다
+      const colOf = t => {
+        const key = t.j * 16 + t.k;
+        let c = tc.get(key);
+        if (!c) { const base = tileColor(t); c = [base, shade(base, faceLight(N, t.j, t.k))]; tc.set(key, c); }
+        return c;
+      };
+      const pf = [];
+      const floorPos = i => pf[i] || (pf[i] = P(V[i].x - ox, V[i].y - oy, zF));
+      const shadows = new Map();   // 같은 색끼리 한 번에 칠한다(마름모가 수천 개라도 빠르게)
       for (const ti of grow.filled) {
-        const t = grow.tiles[ti];
-        if (!inR(t.cx, t.cy)) continue;
-        poly(t.v.map(i => P(V[i].x - ox, V[i].y - oy, zF)));
-        ctx.fillStyle = tileColor(t); ctx.fill();
+        const t = grow.tiles[ti], col = colOf(t)[0];
+        let arr = shadows.get(col);
+        if (!arr) shadows.set(col, (arr = []));
+        arr.push(t);
+      }
+      ctx.globalAlpha = 0.4;
+      for (const [col, arr] of shadows) {
+        ctx.beginPath();
+        for (const t of arr) t.v.forEach((i, n) => { const p = floorPos(i); n ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); });
+        ctx.fillStyle = col; ctx.fill();
       }
       ctx.globalAlpha = 1;
       ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,.5)';
@@ -1626,40 +1641,68 @@
       if (slab) quad(zLo - dz, 'rgba(116,192,252,.07)', 'rgba(116,192,252,.45)');
 
       const items = [];
-      const lights = {};
       for (const ti of grow.filled) {
         const t = grow.tiles[ti];
-        if (!inR(t.cx, t.cy)) continue;
         const ps = t.v.map(pos);
-        const key = t.j + ',' + t.k;
-        if (!(key in lights)) lights[key] = faceLight(N, t.j, t.k);
-        items.push({ d: (ps[0][2] + ps[1][2] + ps[2][2] + ps[3][2]) / 4, ps, col: shade(tileColor(t), lights[key]) });
+        items.push({ d: (ps[0][2] + ps[1][2] + ps[2][2] + ps[3][2]) / 4, ps, col: colOf(t)[1] });
       }
       const many = grow.drawn.length - grow.batch > 3;
+      // 닫힌 마름모의 변은 마름모 테두리로 그리고, 아직 마름모가 안 된 선만 따로 그린다
       grow.drawn.forEach((k, i) => {
-        const ed = grow.edges[k];
-        if (!inR((V[ed.a].x + V[ed.b].x) / 2, (V[ed.a].y + V[ed.b].y) / 2)) return;
+        const ed = grow.edges[k], hot = many && i >= grow.batch;
+        if (!hot && ed.tiles.some(ti => grow.tileCnt[ti] === 4)) return;
         const a = pos(ed.a), b = pos(ed.b);
-        items.push({ d: (a[2] + b[2]) / 2 - 0.03, a, b, hot: many && i >= grow.batch });
+        items.push({ d: (a[2] + b[2]) / 2 - 0.03, a, b, hot });
       });
-      if (N === 3) {
+      if (N === 3 && s >= 9) {
         // 판 밖의 격자점: 꼭짓점 바로 위·아래(정수 좌표에 (1, −1, 1)을 더하거나 뺀 점)
         for (let i = 0; i < V.length; i++) {
-          if (!grow.seen[i] || !inR(V[i].x, V[i].y)) continue;
+          if (!grow.seen[i]) continue;
           for (const sg of [-1, 1]) {
             const p = P(V[i].x - ox, V[i].y - oy, ZC * (V[i].h[0] + 3 * sg));
             items.push({ d: p[2], p });
           }
         }
       }
-      items.sort((p, q) => q.d - p.d);
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      for (const it of items) {
-        if (it.ps) { poly(it.ps); ctx.fillStyle = it.col; ctx.fill(); }
+      const lw = clamp(s * 0.033, 0.45, 1.3), near = s >= 14;
+      let rest = items;
+      if (!near) {
+        // 멀리서 볼 때: 마름모가 수천 개라 하나씩 칠하면 느리다. 앞뒤 거리로 32칸에 나눠 담고,
+        // 칸마다 같은 색끼리 한 번에 칠한다(테두리는 생략). 마름모가 몇 픽셀이라 순서 차이는 눈에 안 띈다
+        const flat = items.filter(it => !it.a);   // 마름모와 회색 점
+        rest = items.filter(it => it.a);          // 선은 몇 개 안 되니 하나씩
+        let d0 = Infinity, d1 = -Infinity;
+        for (const it of flat) { if (it.d < d0) d0 = it.d; if (it.d > d1) d1 = it.d; }
+        const NB = 32, bk = Array.from({ length: NB }, () => new Map()), span = d1 - d0 || 1;
+        for (const it of flat) {
+          const m = bk[Math.min(NB - 1, Math.floor((d1 - it.d) / span * NB))], key = it.ps ? it.col : '#pt';
+          let arr = m.get(key);
+          if (!arr) m.set(key, (arr = []));
+          arr.push(it.ps || it.p);
+        }
+        for (const m of bk) for (const [col, arr] of m) {
+          ctx.beginPath();
+          if (col === '#pt') {
+            for (const p of arr) ctx.rect(p[0] - 1.5, p[1] - 1.5, 3, 3);
+            ctx.fillStyle = 'rgba(170,180,200,.6)';
+          } else {
+            for (const ps of arr) { ctx.moveTo(ps[0][0], ps[0][1]); ctx.lineTo(ps[1][0], ps[1][1]); ctx.lineTo(ps[2][0], ps[2][1]); ctx.lineTo(ps[3][0], ps[3][1]); ctx.closePath(); }
+            ctx.fillStyle = col;
+          }
+          ctx.fill();
+        }
+      }
+      rest.sort((p, q) => q.d - p.d);
+      for (const it of rest) {
+        if (it.ps) {
+          poly(it.ps); ctx.fillStyle = it.col; ctx.fill();
+          ctx.strokeStyle = 'rgba(233,236,245,.85)'; ctx.lineWidth = lw; ctx.stroke();
+        }
         else if (it.a) {
           ctx.beginPath(); ctx.moveTo(it.a[0], it.a[1]); ctx.lineTo(it.b[0], it.b[1]);
           if (it.hot) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6; ctx.stroke(); }
-          else { ctx.strokeStyle = 'rgba(233,236,245,.85)'; ctx.lineWidth = 1.3; ctx.stroke(); }
+          else { ctx.strokeStyle = 'rgba(233,236,245,.85)'; ctx.lineWidth = Math.max(lw, 1); ctx.stroke(); }
         } else {
           ctx.fillStyle = 'rgba(170,180,200,.6)';
           ctx.beginPath(); ctx.arc(it.p[0], it.p[1], 2, 0, TAU); ctx.fill();
@@ -1668,16 +1711,15 @@
       if (slab) quad(zHi + dz, 'rgba(116,192,252,.05)', 'rgba(116,192,252,.45)');
 
       // 노란 점(처음 점과 숨은 자리가 같은 점)과 원점
-      ctx.fillStyle = '#ffd43b'; ctx.strokeStyle = 'rgba(11,16,32,.9)'; ctx.lineWidth = 1.5;
-      for (const i of grow.same) {
-        if (!inR(V[i].x, V[i].y)) continue;
-        const p = pos(i);
-        ctx.beginPath(); ctx.arc(p[0], p[1], 3.2, 0, TAU); ctx.fill(); ctx.stroke();
-      }
+      const yr = clamp(s * 0.1, 1.2, 3.2);   // 멀리서 보면 작게(N=3은 노란 점이 아주 많아요)
+      ctx.beginPath();
+      for (const i of grow.same) { const p = pos(i); ctx.moveTo(p[0] + yr, p[1]); ctx.arc(p[0], p[1], yr, 0, TAU); }
+      if (yr > 2) { ctx.strokeStyle = 'rgba(11,16,32,.9)'; ctx.lineWidth = 1.5; ctx.stroke(); }
+      ctx.fillStyle = '#ffd43b'; ctx.fill();
       // 세로축(숨은 방향)과 걸음 방향 N개
       const O = P(0, 0, 0);
       if (N >= 3) {
-        const p = P(0, 0, zF), q = P(0, 0, zHi + dz + 0.9);
+        const p = P(0, 0, zF), q = P(0, 0, zHi + dz + Math.max(0.9, 60 / s));
         ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.setLineDash([]);
         haloText(ctx, '숨은 방향', q[0], q[1] - 10);
@@ -1844,11 +1886,12 @@
       spaceCap.hidden = !sp.on;
       if (sp.on) {
         const N = st.N;
+        const far = ' 그림이 커지면 3차원 그림도 뒤로 물러나서 납작한 판처럼 보여요. 아무리 멀리 가도 높이가 두 판 사이를 벗어나지 않기 때문이에요. 휠을 굴려 당겨 보면 계단이 다시 보여요.';
         spaceCap.innerHTML = N === 2
           ? '<strong>N=2</strong>: 정수 좌표가 2개라 평면에 다 담겨요. 숨은 방향이 없어서 3차원 그림도 납작해요.'
           : N === 3
-            ? '<strong>N=3</strong>: 정수 좌표가 3개라 3차원 공간에 그대로 들어가요. 세 걸음 방향은 정육면체의 세 모서리처럼 서로 수직이에요. 무늬는 판(파란 두 면) 사이에 든 격자점을 바닥으로 떨어뜨린 그림자예요. 회색 점은 판 밖이라 쓰지 않는 격자점이에요. ‘위에서’를 누르면 왼쪽 무늬와 같은 모양이 돼요. (3차원 그림은 원점 둘레 반지름 7칸까지만 보여 줘요.)'
-            : '<strong>N=' + N + '</strong>: 정수 좌표가 ' + N + '개라 ' + N + '차원 공간의 점이에요. 3차원에는 다 담을 수 없어서, 평면 2방향에 숨은 방향 하나(숨은 자리 그림의 가로 위치)만 세로로 세웠어요. 높이가 판 밖으로 나가지 않는 것은 N=3과 같지만, 몇 층으로 딱 나뉘지 않아요.';
+            ? '<strong>N=3</strong>: 정수 좌표가 3개라 3차원 공간에 그대로 들어가요. 세 걸음 방향은 정육면체의 세 모서리처럼 서로 수직이에요. 무늬는 판(파란 두 면) 사이에 든 격자점을 바닥으로 떨어뜨린 그림자예요. 회색 점은 판 밖이라 쓰지 않는 격자점이에요. ‘위에서’를 누르면 왼쪽 무늬와 같은 모양이 돼요.' + far
+            : '<strong>N=' + N + '</strong>: 정수 좌표가 ' + N + '개라 ' + N + '차원 공간의 점이에요. 3차원에는 다 담을 수 없어서, 평면 2방향에 숨은 방향 하나(숨은 자리 그림의 가로 위치)만 세로로 세웠어요. 높이가 판 밖으로 나가지 않는 것은 N=3과 같지만, 몇 층으로 딱 나뉘지 않아요.' + far
       }
       growOut.hidden = !grow.active;
       if (!grow.active) return;

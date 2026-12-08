@@ -1304,7 +1304,7 @@
           i = edges.length;
           emap.set(key, i);
           const mx = (verts[p].x + verts[q].x) / 2 - o.x, my = (verts[p].y + verts[q].y) / 2 - o.y;
-          edges.push({ a: p, b: q, j, d: Math.hypot(mx, my) + 1e-4 * Math.atan2(my, mx), tiles: [], from: p, to: q, isNew: false });
+          edges.push({ a: p, b: q, j, d: Math.hypot(mx, my) + 1e-4 * Math.atan2(my, mx), tiles: [] });
           verts[p].adj.push(i); verts[q].adj.push(i);
         }
         return i;
@@ -1315,28 +1315,65 @@
         [eid(v[0], v[1], t.j), eid(v[1], v[2], t.k), eid(v[3], v[2], t.j), eid(v[0], v[3], t.k)]
           .forEach(i => edges[i].tiles.push(ti));
       });
-      // 그리는 순서: 이미 닿은 점에서 뻗는 선 가운데 원점에 가장 가까운 것부터(선이 끊기지 않는다)
+      // 그리는 순서: 펜을 떼지 않는다. 지금 펜이 있는 점에서 그을 선이 있으면 이어서 긋고,
+      // 없으면 이미 그은 선을 따라 가장 가까운 곳까지 걸어간다. 그래서 좌표는 늘 하나만 ±1 바뀐다.
+      // 그을 선은 원점에서 가까운 선(가장 가까운 것 + 1.5칸 안)으로만 고른다(점에서부터 퍼져 나가게).
       let start = vmap.get(vkey(o.x, o.y));
       if (start === undefined) {
         start = 0;
         verts.forEach((v, i) => { if (Math.hypot(v.x - o.x, v.y - o.y) < Math.hypot(verts[start].x - o.x, verts[start].y - o.y)) start = i; });
       }
-      const seen = new Uint8Array(verts.length), used = new Uint8Array(edges.length), order = [], heap = [];
+      const TOL = 1.5;
+      const seen = new Uint8Array(verts.length), used = new Uint8Array(edges.length), heap = [], acts = [];
+      const dadj = verts.map(() => []);
       const reach = i => { seen[i] = 1; for (const k of verts[i].adj) if (!used[k]) heapPush(heap, edges[k].d, k); };
+      const bestAt = (v, lim) => {
+        let b = -1;
+        for (const k of verts[v].adj) if (!used[k] && edges[k].d <= lim && (b < 0 || edges[k].d < edges[b].d)) b = k;
+        return b;
+      };
       reach(start);
-      while (heap.length) {
-        const k = heapPop(heap)[1];
-        if (used[k]) continue;
+      let pen = start;
+      for (;;) {
+        while (heap.length && used[heap[0][1]]) heapPop(heap);
+        if (!heap.length) break;
+        const lim = heap[0][0] + TOL;
+        let k = bestAt(pen, lim);
+        if (k < 0) {
+          const prev = new Map([[pen, null]]), q = [pen];
+          let found = -1;
+          for (let qi = 0; qi < q.length && found < 0; qi++) {
+            for (const [w, ek] of dadj[q[qi]]) {
+              if (prev.has(w)) continue;
+              prev.set(w, [q[qi], ek]);
+              if (bestAt(w, lim) >= 0) { found = w; break; }
+              q.push(w);
+            }
+          }
+          if (found >= 0) {
+            const path = [];
+            for (let v = found; prev.get(v); v = prev.get(v)[0]) path.push([prev.get(v)[0], v, prev.get(v)[1]]);
+            path.reverse();
+            const dur = Math.min(0.35, 2 / path.length);   // 걸어가기는 빠르게(아무리 멀어도 선 2개 긋는 시간 안에)
+            for (const [a, b, ek] of path) acts.push({ walk: true, k: ek, from: a, to: b, dur });
+            pen = found;
+            k = bestAt(pen, lim);
+          } else {
+            k = heap[0][1];
+            pen = seen[edges[k].a] ? edges[k].a : edges[k].b;
+          }
+        }
         used[k] = 1;
-        const ed = edges[k];
-        if (!seen[ed.b]) { ed.from = ed.a; ed.to = ed.b; ed.isNew = true; reach(ed.b); }
-        else if (!seen[ed.a]) { ed.from = ed.b; ed.to = ed.a; ed.isNew = true; reach(ed.a); }
-        order.push(k);
+        const ed = edges[k], to = ed.a === pen ? ed.b : ed.a;
+        acts.push({ walk: false, k, from: pen, to, dur: 1, isNew: !seen[to] });
+        dadj[pen].push([to, k]); dadj[to].push([pen, k]);
+        if (!seen[to]) reach(to);
+        pen = to;
       }
       let hMin = 0, hMax = 0;
       for (const v of verts) { hMin = Math.min(hMin, v.h[0]); hMax = Math.max(hMax, v.h[0]); }
       Object.assign(grow, {
-        active: true, verts, edges, tiles, order, count: 0, batch: 0, acc: 0,
+        active: true, verts, edges, tiles, acts, ai: 0, prog: 0, drawn: [], count: 0, batch: 0, acc: 0,
         seen: new Uint8Array(verts.length), tileCnt: new Uint8Array(tiles.length), filled: [],
         nVerts: 0, hidKeys: new Set(), same: [], hidList: [], newest: start, start, radius: 0,
         ox: o.x, oy: o.y, box: { x0, x1, y0, y1 }, hMin, hMax, g: null
@@ -1359,13 +1396,22 @@
       grow.newest = i;
       grow.radius = Math.max(grow.radius, Math.hypot(v.x - grow.ox, v.y - grow.oy));
     }
-    function addEdge() {
-      const ed = grow.edges[grow.order[grow.count++]];
-      if (ed.isNew) addVertex(ed.to);
-      for (const ti of ed.tiles) if (++grow.tileCnt[ti] === 4) grow.filled.push(ti);
+    function finishAct(a) {
+      if (a.walk) return;
+      grow.drawn.push(a.k);
+      grow.count++;
+      if (a.isNew) addVertex(a.to);
+      for (const ti of grow.edges[a.k].tiles) if (++grow.tileCnt[ti] === 4) grow.filled.push(ti);
     }
-    const growDone = () => grow.count >= grow.order.length;
-    const lastEdge = () => (grow.count ? grow.edges[grow.order[grow.count - 1]] : null);
+    const growDone = () => grow.ai >= grow.acts.length;
+    const growStarted = () => grow.ai > 0 || grow.prog > 0;
+    // 지금 하고 있는 걸음(다 그렸으면 마지막 걸음)과 펜 끝의 자리
+    function penNow() {
+      if (!grow.active || !growStarted()) return null;
+      const done = growDone(), a = done ? grow.acts[grow.acts.length - 1] : grow.acts[grow.ai];
+      const f = done ? 1 : grow.prog / a.dur, A = grow.verts[a.from], B = grow.verts[a.to];
+      return { a, f, done, x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, h0: A.h[0] + (B.h[0] - A.h[0]) * f };
+    }
 
     // 숨은 자리 그림(오른쪽 아래). 점이 쌓이므로 따로 그려 둔다
     function hidGeom() {
@@ -1415,8 +1461,8 @@
       // 그은 선
       ctx.lineCap = 'round';
       ctx.beginPath();
-      for (let i = 0; i < grow.count; i++) {
-        const ed = grow.edges[grow.order[i]], a = V[ed.a], b = V[ed.b];
+      for (const k of grow.drawn) {
+        const ed = grow.edges[k], a = V[ed.a], b = V[ed.b];
         if (!vis((a.x + b.x) / 2, (a.y + b.y) / 2)) continue;
         ctx.moveTo(X(a.x), Y(a.y)); ctx.lineTo(X(b.x), Y(b.y));
       }
@@ -1436,14 +1482,33 @@
         }
         ctx.fill();
       }
-      // 방금 그은 선: 걸음 방향의 색
-      const few = grow.count - grow.batch <= 24;
-      for (let i = grow.batch; i < grow.count; i++) {
-        const ed = grow.edges[grow.order[i]], a = V[ed.from], b = V[ed.to];
-        ctx.beginPath(); ctx.moveTo(X(a.x), Y(a.y)); ctx.lineTo(X(b.x), Y(b.y));
-        ctx.strokeStyle = 'rgba(11,16,32,.9)'; ctx.lineWidth = few ? 7 : 4; ctx.stroke();
-        ctx.strokeStyle = few ? dirColor2(ed.j, st.N) : '#ffffff'; ctx.lineWidth = few ? 4 : 2; ctx.stroke();
+      // 빠르게 그릴 때: 이번에 그은 선들을 굵게
+      if (grow.drawn.length - grow.batch > 3) {
+        ctx.beginPath();
+        for (let i = grow.batch; i < grow.drawn.length; i++) {
+          const ed = grow.edges[grow.drawn[i]];
+          ctx.moveTo(X(V[ed.a].x), Y(V[ed.a].y)); ctx.lineTo(X(V[ed.b].x), Y(V[ed.b].y));
+        }
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6; ctx.stroke();
       }
+      // 지금 긋고 있는 선(펜이 지나간 만큼만) 또는 따라 걷고 있는 선
+      const pp = penNow();
+      if (pp && !pp.done) {
+        const A = V[pp.a.from], B = V[pp.a.to], col = dirColor2(grow.edges[pp.a.k].j, st.N);
+        const ex = pp.a.walk ? B.x : pp.x, ey = pp.a.walk ? B.y : pp.y;
+        ctx.beginPath(); ctx.moveTo(X(A.x), Y(A.y)); ctx.lineTo(X(ex), Y(ey));
+        ctx.strokeStyle = 'rgba(11,16,32,.9)'; ctx.lineWidth = 7.5; ctx.stroke();
+        ctx.globalAlpha = pp.a.walk ? 0.5 : 1;
+        ctx.strokeStyle = col; ctx.lineWidth = 4.5; ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // 펜 끝
+    function drawPenTip(ctx, x, y, walk) {
+      ctx.beginPath(); ctx.arc(x, y, 6.5, 0, TAU);
+      ctx.fillStyle = walk ? 'rgba(11,16,32,.9)' : '#ffffff'; ctx.fill();
+      ctx.strokeStyle = walk ? '#ffffff' : 'rgba(11,16,32,.95)'; ctx.lineWidth = 2.2; ctx.stroke();
     }
 
     function drawGrowMarks(ctx) {
@@ -1461,12 +1526,8 @@
       ctx.fill();
       ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(X(o.x), Y(o.y), r + 6, 0, TAU); ctx.stroke();
-      // 새 점
-      if (grow.count && grow.newest !== grow.start) {
-        const v = V[grow.newest];
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.arc(X(v.x), Y(v.y), r + 4, 0, TAU); ctx.stroke();
-      }
+      const pp = penNow();
+      if (pp && !pp.done) drawPenTip(ctx, X(pp.x), Y(pp.y), pp.a.walk);
     }
 
     function drawHiddenPanel(ctx) {
@@ -1574,12 +1635,13 @@
         if (!(key in lights)) lights[key] = faceLight(N, t.j, t.k);
         items.push({ d: (ps[0][2] + ps[1][2] + ps[2][2] + ps[3][2]) / 4, ps, col: shade(tileColor(t), lights[key]) });
       }
-      for (let i = 0; i < grow.count; i++) {
-        const ed = grow.edges[grow.order[i]];
-        if (!inR((V[ed.a].x + V[ed.b].x) / 2, (V[ed.a].y + V[ed.b].y) / 2)) continue;
-        const a = pos(ed.from), b = pos(ed.to);
-        items.push({ d: (a[2] + b[2]) / 2 - 0.03, a, b, hot: i >= grow.batch && grow.count - grow.batch <= 24, j: ed.j });
-      }
+      const many = grow.drawn.length - grow.batch > 3;
+      grow.drawn.forEach((k, i) => {
+        const ed = grow.edges[k];
+        if (!inR((V[ed.a].x + V[ed.b].x) / 2, (V[ed.a].y + V[ed.b].y) / 2)) return;
+        const a = pos(ed.a), b = pos(ed.b);
+        items.push({ d: (a[2] + b[2]) / 2 - 0.03, a, b, hot: many && i >= grow.batch });
+      });
       if (N === 3) {
         // 판 밖의 격자점: 꼭짓점 바로 위·아래(정수 좌표에 (1, −1, 1)을 더하거나 뺀 점)
         for (let i = 0; i < V.length; i++) {
@@ -1596,10 +1658,8 @@
         if (it.ps) { poly(it.ps); ctx.fillStyle = it.col; ctx.fill(); }
         else if (it.a) {
           ctx.beginPath(); ctx.moveTo(it.a[0], it.a[1]); ctx.lineTo(it.b[0], it.b[1]);
-          if (it.hot) {
-            ctx.strokeStyle = 'rgba(11,16,32,.9)'; ctx.lineWidth = 6.5; ctx.stroke();
-            ctx.strokeStyle = dirColor2(it.j, N); ctx.lineWidth = 3.5; ctx.stroke();
-          } else { ctx.strokeStyle = 'rgba(233,236,245,.85)'; ctx.lineWidth = 1.3; ctx.stroke(); }
+          if (it.hot) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6; ctx.stroke(); }
+          else { ctx.strokeStyle = 'rgba(233,236,245,.85)'; ctx.lineWidth = 1.3; ctx.stroke(); }
         } else {
           ctx.fillStyle = 'rgba(170,180,200,.6)';
           ctx.beginPath(); ctx.arc(it.p[0], it.p[1], 2, 0, TAU); ctx.fill();
@@ -1634,8 +1694,23 @@
       }
       ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(O[0], O[1], 8, 0, TAU); ctx.stroke();
-      // 새 점과 그 그림자(바닥으로 떨어뜨린 자리)
-      if (grow.count && grow.newest !== grow.start) {
+      // 펜 끝과 그 그림자(바닥으로 떨어뜨린 자리)
+      const pp = penNow();
+      if (pp && !pp.done) {
+        const A = pos(pp.a.from), B = pos(pp.a.to), p = P(pp.x - ox, pp.y - oy, ZC * pp.h0), q = P(pp.x - ox, pp.y - oy, zF);
+        const e2 = pp.a.walk ? B : p;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(e2[0], e2[1]);
+        ctx.strokeStyle = 'rgba(11,16,32,.9)'; ctx.lineWidth = 7; ctx.stroke();
+        ctx.globalAlpha = pp.a.walk ? 0.5 : 1;
+        ctx.strokeStyle = dirColor2(grow.edges[pp.a.k].j, N); ctx.lineWidth = 4; ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(q[0], q[1], 4, 0, TAU); ctx.stroke();
+        drawPenTip(ctx, p[0], p[1], pp.a.walk);
+      } else if (grow.count && grow.newest !== grow.start) {
         const v = V[grow.newest], p = pos(grow.newest), q = P(v.x - ox, v.y - oy, zF);
         ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.setLineDash([]);
@@ -1707,15 +1782,19 @@
     function growLoop(ts) {
       const dt = grow.last ? Math.min(0.1, (ts - grow.last) / 1000) : 0;
       grow.last = ts;
+      // 선 하나를 긋는 데 '1', 이미 그은 선을 따라 걷는 데는 그보다 짧은 시간이 든다
       grow.acc += dt * grow.speed;
-      const k = Math.min(Math.floor(grow.acc), grow.order.length - grow.count);
-      grow.acc -= Math.floor(grow.acc);
-      if (k > 0) { grow.batch = grow.count; for (let i = 0; i < k; i++) addEdge(); }
+      grow.batch = grow.drawn.length;
+      while (grow.acc > 0 && !growDone()) {
+        const a = grow.acts[grow.ai], rem = a.dur - grow.prog;
+        if (grow.acc >= rem) { grow.acc -= rem; grow.prog = 0; finishAct(a); grow.ai++; }
+        else { grow.prog += grow.acc; grow.acc = 0; }
+      }
       // 자란 만큼 화면이 물러난다
       const target = clamp((Math.min(W, H) / 2 - 24) / (grow.radius + 1.6), 3, 70), f = 1 - Math.exp(-dt * 3);
       st.s += (target - st.s) * f;
       st.vx += (grow.ox - st.vx) * f; st.vy += (grow.oy - st.vy) * f;
-      if (growDone()) grow.playing = false;
+      if (growDone()) { grow.playing = false; grow.acc = 0; }
       updateUI(); draw();
       if (grow.playing) grow.raf = requestAnimationFrame(growLoop);
     }
@@ -1755,7 +1834,7 @@
     function updateGrowUI() {
       growBtn.setAttribute('aria-pressed', String(grow.playing));
       growBtn.textContent = grow.playing ? '❚❚ 멈추기'
-        : grow.active && grow.count > 0 && !growDone() ? '▶ 계속 그리기' : '▶ 점에서부터 그리기';
+        : grow.active && growStarted() && !growDone() ? '▶ 계속 그리기' : '▶ 점에서부터 그리기';
       growReset.disabled = !grow.active;
       growSpeedBtns.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.gspeed) === grow.speed)));
       $('#axes-btn').setAttribute('aria-pressed', String(st.axes));
@@ -1778,19 +1857,18 @@
       let html = '그은 선 <b>' + fmt(grow.count) + '</b>개 · 꼭짓점 <b>' + fmt(nv) + '</b>개 · 닫힌 마름모 <b>' + fmt(grow.filled.length) + '</b>개' +
         '<br>숨은 자리: <b>' + fmt(nh) + '</b>군데' + note +
         '<br>처음 점과 숨은 자리가 같은 점: <b>' + fmt(ns) + '</b>개' + (ns > 0 ? ' (노란 점)' : '');
-      const ed = lastEdge();
-      if (ed) {
-        const a = V[ed.from], b = V[ed.to], sg = b.dK[ed.j] - a.dK[ed.j], col = dirColor2(ed.j, N);
-        html += '<br>방금 걸음: <b style="color:' + col + '">' + (ed.j + 1) + '번 방향' + (sg < 0 ? ' 거꾸로' : '') + '</b>' +
-          ' → ' + ORD[ed.j] + ' 좌표 ' + (sg > 0 ? '+1' : '−1');
-        if (!ed.isNew) html += '<br>(이미 있던 두 점을 이어 마름모를 닫았어요)';
-      }
-      if (grow.count && grow.newest !== grow.start) {
-        const v = V[grow.newest], j = ed ? ed.j : -1;
-        const coords = v.dK.map((c, n) => (n === j && ed.isNew ? '<span style="color:' + dirColor2(j, N) + '">' + fk(c) + '</span>' : fk(c))).join(', ');
-        html += '<br>' + (ed && !ed.isNew ? '가장 최근에 새로 닿은 점' : '새 점의 좌표') + ': <b>(' + coords + ')</b>' +
-          '<br>평면 위 자리: (' + fx(v.x - grow.ox) + ', ' + fx(v.y - grow.oy) + ')' +
-          '<br>숨은 자리: (' + fx(v.h[0]) + ', ' + fx(v.h[1]) + ')' + (v.same ? ' <span class="good">처음 점과 같아요</span>' : '');
+      // 지금 걸음: 출발 점과 도착 점의 좌표는 꼭 하나만 1 차이 난다
+      const pp = penNow();
+      if (pp) {
+        const a = pp.a, A = V[a.from], B = V[a.to], j = grow.edges[a.k].j, sg = B.dK[j] - A.dK[j], col = dirColor2(j, N);
+        const what = a.walk ? '이미 그은 선을 따라 걸어가요' : pp.done ? '마지막으로 그은 선' : '지금 긋는 선';
+        html += '<br>' + what + ': <b style="color:' + col + '">' + (j + 1) + '번 방향' + (sg < 0 ? ' 거꾸로' : '') + '</b>' +
+          ' → ' + ORD[j] + ' 좌표 ' + (sg > 0 ? '+1' : '−1') +
+          '<br>출발 점: (' + A.dK.map(fk).join(', ') + ')' +
+          '<br>도착 점: <b>(' + B.dK.map((c, n) => (n === j ? '<span style="color:' + col + '">' + fk(c) + '</span>' : fk(c))).join(', ') + ')</b>';
+        if (!a.walk && !a.isNew) html += '<br>(이미 있던 점과 이어 마름모를 닫아요)';
+        html += '<br>도착 점의 평면 위 자리: (' + fx(B.x - grow.ox) + ', ' + fx(B.y - grow.oy) + ')' +
+          '<br>도착 점의 숨은 자리: (' + fx(B.h[0]) + ', ' + fx(B.h[1]) + ')' + (B.same ? ' <span class="good">처음 점과 같아요</span>' : '');
       }
       growOut.innerHTML = html;
     }

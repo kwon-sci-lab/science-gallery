@@ -2,6 +2,7 @@
   1-1 준결정 시뮬레이터
   ① 한 줄 결정: 정사각 격자를 기울어진 띠로 잘라 직선 위로 떨어뜨린다(자르고 투영하기).
   ② 평면 결정: 드브라위 다중 격자. 방향 180°·j/N 인 평행선 묶음 N개, 교점마다 마름모 하나.
+  ③ 준결정 키우기: 씨앗에 마름모 조각을 무작위로 붙이되 꼭짓점 규칙으로 거른다(아무렇게나 / 규칙만 / 한 가지뿐인 자리부터).
   설계 문서: 설계/1-1 준결정.md (공개 안 됨)
 */
 (function () {
@@ -2124,6 +2125,476 @@
     return { draw: onShow, hide: onHide, requestDraw, spark: () => { if (!cntReadout.hidden) updateCount(); } };
   })();
 
+  /* ═════════════════ ③ 준결정 키우기 ═════════════════
+     씨앗(완전한 펜로즈 무늬 한 조각)의 빈 변에 마름모 조각을 하나씩 붙여 키운다.
+     꼭짓점 규칙: 완전한 펜로즈 무늬에서 실제로 나오는 '꼭짓점 둘레 모양'(+ 꼭짓점 표시 4종류)의 일부여야 한다.
+     붙이는 규칙 세 가지: 아무렇게나 / 규칙만 지키며 아무 데나 / 맞는 조각이 한 가지뿐인 자리부터(Onoda 외 1988).
+     진짜 펜로즈 조건: 방향이 180°·j/5이므로 이동값의 '번갈아 더한 합'(γ0−γ1+γ2−γ3+γ4)이 0이어야 한다. */
+  const Grow = (function () {
+    const cv = $('#kg-canvas'), statusEl = $('#kg-status'), playBtn = $('#kg-play'), resetBtn = $('#kg-reset');
+    const detBtn = $('#kg-detach'), readout = $('#kg-readout'), modeNote = $('#kg-mode-note');
+    const modeBtns = $$('[data-kmode]'), speedBtns = $$('[data-kspeed]');
+    const N = 5, RMAX = 15, SEED_R = 1.6, DETACH_P = 0.8, CONTACT_W = 8;
+    const E5 = [], HD = [];
+    for (let j = 0; j < N; j++) {
+      E5.push([Math.cos(Math.PI * j / N), Math.sin(Math.PI * j / N)]);
+      HD.push([Math.cos(Math.PI * 3 * j / N), Math.sin(Math.PI * 3 * j / N)]);
+    }
+    const COL_THIN = 'rgb(255,220,170)', COL_THICK = 'rgb(255,150,60)';
+    const RED = '#ff6b6b', YEL = '#ffd43b';
+    const MODE_NOTE = {
+      free: '빈 변 아무 데나, 겹치지만 않으면 어떤 조각이든 붙여요. 이웃과 맞는지는 보지 않아요.',
+      rule: '꼭짓점 규칙을 지키는 조각만 붙여요. 붙일 자리와 조각은 무작위로 골라요. 맞는 조각이 하나도 없는 변은 빨간 선(막힌 자리)으로 남아요.',
+      forced: '맞는 조각이 딱 한 가지뿐인 자리를 먼저 채워요. 그런 자리가 없을 때만 무작위로 골라요(노란 점).'
+    };
+
+    // ── 수학: 진짜 펜로즈 이동값, 다중 격자, 꼭짓점 규칙 ──
+    function penroseGamma() {
+      const r = seeded(20261208 + N * 97);
+      let g = Array.from({ length: N }, () => r() - 0.5);
+      const alt = g.reduce((s, v, i) => s + (i % 2 ? -v : v), 0);
+      return g.map((v, i) => v - alt / N * (i % 2 ? -1 : 1));
+    }
+    function genTiles5(gam, R) {
+      const e = E5, sc = 2 / N;
+      let offx = 0, offy = 0;
+      for (let i = 0; i < N; i++) { offx += (gam[i] + 0.5) * e[i][0]; offy += (gam[i] + 0.5) * e[i][1]; }
+      const xc = -offx * sc, yc = -offy * sc, rx = R * sc + 2.2, rx2 = rx * rx, R2 = R * R;
+      const out = [];
+      for (let j = 0; j < N; j++) {
+        const ej = e[j], pj = xc * ej[0] + yc * ej[1] + gam[j];
+        for (let k = j + 1; k < N; k++) {
+          const ek = e[k], det = ej[0] * ek[1] - ek[0] * ej[1], pk = xc * ek[0] + yc * ek[1] + gam[k];
+          const hx = (ej[0] + ek[0]) / 2, hy = (ej[1] + ek[1]) / 2;
+          for (let nj = Math.ceil(pj - rx); nj <= Math.floor(pj + rx); nj++) {
+            const cj = nj - gam[j];
+            for (let nk = Math.ceil(pk - rx); nk <= Math.floor(pk + rx); nk++) {
+              const ck = nk - gam[k];
+              const x = (cj * ek[1] - ck * ej[1]) / det, y = (ej[0] * ck - ek[0] * cj) / det;
+              if ((x - xc) ** 2 + (y - yc) ** 2 > rx2) continue;
+              let bx = 0, by = 0;
+              const K = new Array(N);
+              for (let i = 0; i < N; i++) {
+                K[i] = i === j ? nj : i === k ? nk : Math.ceil(x * e[i][0] + y * e[i][1] + gam[i]);
+                bx += K[i] * e[i][0]; by += K[i] * e[i][1];
+              }
+              const tx = bx + hx, ty = by + hy;
+              if (tx * tx + ty * ty > R2) continue;
+              out.push({ K, j, k, cx: tx, cy: ty });
+            }
+          }
+        }
+      }
+      return out;
+    }
+    const kkey = K => K.join(',');
+    const kplus = (K, j, s) => { const L = K.slice(); L[j] += s; return L; };
+    const posOf = K => { let x = 0, y = 0; for (let i = 0; i < N; i++) { x += K[i] * E5[i][0]; y += K[i] * E5[i][1]; } return [x, y]; };
+    const hidOf = K => { let x = 0, y = 0; for (let i = 0; i < N; i++) { x += K[i] * HD[i][0]; y += K[i] * HD[i][1]; } return [x, y]; };
+    const idxOf = K => K[0] - K[1] + K[2] - K[3] + K[4];   // 꼭짓점 표시(완전한 무늬에서는 4종류)
+    // 꼭짓점 둘레 각 하나의 번호: 시작 칸 s(36° 단위), 너비 w(36° 몇 개)
+    const cid = (s, w) => (s % 10) * 5 + w;
+    function tileGeom(B, a, b) {
+      const Ka = kplus(B, a, 1), Kab = kplus(Ka, b, 1), Kb = kplus(B, b, 1), w1 = b - a, w2 = a + 5 - b;
+      return { Ks: [B, Ka, Kab, Kb], cs: [cid(a, w1), cid(b, w2), cid(a + 5, w1), cid(b + 5, w2)] };
+    }
+    // 네 변: [아래쪽 끝, 방향, 마름모가 있는 쪽(+1 왼쪽, −1 오른쪽)]
+    const tileEdges = (B, a, b) => [[B, a, 1], [kplus(B, b, 1), a, -1], [B, b, -1], [kplus(B, a, 1), b, 1]];
+    const bitsAdd = (lo, hi, c) => (c < 30 ? [lo | (1 << c), hi] : [lo, hi | (1 << (c - 30))]);
+
+    function buildAtlas(tiles) {
+      const vm = new Map();
+      for (const t of tiles) {
+        const g = tileGeom(t.K, t.j, t.k);
+        g.Ks.forEach((K, i) => {
+          const key = kkey(K);
+          let v = vm.get(key);
+          if (!v) vm.set(key, (v = { K, cs: [] }));
+          v.cs.push(g.cs[i]);
+        });
+      }
+      const legal = new Set(), full = new Set();
+      for (const v of vm.values()) {
+        if (v.cs.reduce((s, c) => s + (c % 5), 0) !== 10) continue;
+        const I = idxOf(v.K), cs = v.cs.slice().sort((p, q) => p - q), fk = I + '|' + cs.join('.');
+        if (full.has(fk)) continue;
+        full.add(fk);
+        for (let m = 1; m < (1 << cs.length); m++) {
+          let lo = 0, hi = 0;
+          for (let i = 0; i < cs.length; i++) if (m & (1 << i)) [lo, hi] = bitsAdd(lo, hi, cs[i]);
+          legal.add(I + ':' + lo + ':' + hi);
+        }
+      }
+      return legal;
+    }
+    function hull(P) {
+      P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+      const lo = [], up = [];
+      for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 1e-9) lo.pop(); lo.push(p); }
+      for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 1e-9) up.pop(); up.push(p); }
+      return lo.slice(0, -1).concat(up.slice(0, -1));
+    }
+    function insidePoly(poly, x, y, tol) {
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length], ex = b[0] - a[0], ey = b[1] - a[1];
+        if ((ex * (y - a[1]) - ey * (x - a[0])) / Math.hypot(ex, ey) < -tol) return false;
+      }
+      return true;
+    }
+    function overlap(P, Q) {
+      for (const poly of [P, Q]) {
+        for (let i = 0; i < 4; i++) {
+          const a = poly[i], b = poly[(i + 1) % 4], nx = a[1] - b[1], ny = b[0] - a[0];
+          let p0 = Infinity, p1 = -Infinity, q0 = Infinity, q1 = -Infinity;
+          for (const p of P) { const d = p[0] * nx + p[1] * ny; if (d < p0) p0 = d; if (d > p1) p1 = d; }
+          for (const p of Q) { const d = p[0] * nx + p[1] * ny; if (d < q0) q0 = d; if (d > q1) q1 = d; }
+          if (p1 <= q0 + 1e-7 || q1 <= p0 + 1e-7) return false;
+        }
+      }
+      return true;
+    }
+
+    let base = null;   // { legal, seedTiles, wins: {표시: 껍질}, wc: 창 가운데 }
+    function prepare() {
+      if (base) return base;
+      const gam = penroseGamma();
+      const legal = buildAtlas(genTiles5(gam, 40));
+      const seedTiles = genTiles5(gam, 3).filter(t => t.cx * t.cx + t.cy * t.cy <= SEED_R * SEED_R);
+      // 숨은 자리 창: 완전한 무늬의 숨은 자리를 표시별로 모아 볼록 껍질(오각형)로
+      const byI = {}, seen = new Set();
+      let sx = 0, sy = 0, sn = 0;
+      for (const t of genTiles5(gam, 30)) {
+        for (const K of tileGeom(t.K, t.j, t.k).Ks) {
+          const key = kkey(K);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const h = hidOf(K), I = idxOf(K);
+          (byI[I] = byI[I] || []).push(h);
+          sx += h[0]; sy += h[1]; sn++;
+        }
+      }
+      const wins = {};
+      for (const I in byI) wins[I] = hull(byI[I]);
+      return (base = { legal, seedTiles, wins, wc: [sx / sn, sy / sn] });
+    }
+
+    // ── 키우는 엔진 ──
+    function createGrowth(rnd) {
+      const { legal } = prepare();
+      const verts = new Map(), tiles = new Map(), edges = new Map(), boundary = new Set(), grid = new Map(), cache = new Map();
+      let nextId = 1, nBad = 0, rad = SEED_R;
+      const stats = { added: 0, forced: 0, guess: 0, detached: 0 };
+      const ekey = (K, j) => kkey(K) + '>' + j;
+      const gkey = (x, y) => Math.floor(x / 2) + ',' + Math.floor(y / 2);
+      const partialOK = (I, lo, hi) => legal.has(I + ':' + lo + ':' + hi);
+      const vertexBad = v => v.n > 0 && !partialOK(v.I, v.lo, v.hi);
+      function canPlace(poly, cx, cy) {
+        const gx = Math.floor(cx / 2), gy = Math.floor(cy / 2);
+        for (let a = gx - 1; a <= gx + 1; a++) for (let b = gy - 1; b <= gy + 1; b++) {
+          const arr = grid.get(a + ',' + b);
+          if (arr) for (const id of arr) if (overlap(poly, tiles.get(id).poly)) return false;
+        }
+        return true;
+      }
+      function invalidate(cx, cy) {
+        for (const k of cache.keys()) { const e = edges.get(k); if (!e || (e.mx - cx) ** 2 + (e.my - cy) ** 2 < 9) cache.delete(k); }
+      }
+      function setBad(v) { const nb = vertexBad(v); if (nb !== v.bad) { v.bad = nb; nBad += nb ? 1 : -1; } }
+      function addTile(B, a, b, kind) {
+        const g = tileGeom(B, a, b), poly = g.Ks.map(posOf);
+        const cx = (poly[0][0] + poly[2][0]) / 2, cy = (poly[0][1] + poly[2][1]) / 2;
+        const t = { id: nextId++, B, a, b, Ks: g.Ks, cs: g.cs, keys: g.Ks.map(kkey), poly, cx, cy, kind, thick: (b - a === 2 || b - a === 3) };
+        tiles.set(t.id, t);
+        const gk = gkey(cx, cy);
+        let arr = grid.get(gk);
+        if (!arr) grid.set(gk, (arr = []));
+        arr.push(t.id);
+        g.Ks.forEach((K, i) => {
+          let v = verts.get(t.keys[i]);
+          if (!v) { const p = posOf(K); verts.set(t.keys[i], (v = { key: t.keys[i], K, x: p[0], y: p[1], h: hidOf(K), I: idxOf(K), lo: 0, hi: 0, n: 0, bad: false })); }
+          [v.lo, v.hi] = bitsAdd(v.lo, v.hi, g.cs[i]);
+          v.n++;
+          setBad(v);
+        });
+        for (const [K, j, side] of tileEdges(B, a, b)) {
+          const k = ekey(K, j);
+          let e = edges.get(k);
+          if (!e) { const p = posOf(K); edges.set(k, (e = { key: k, K, j, L: 0, R: 0, mx: p[0] + E5[j][0] / 2, my: p[1] + E5[j][1] / 2 })); }
+          if (side > 0) e.L = t.id; else e.R = t.id;
+          if (e.L && e.R) boundary.delete(k); else boundary.add(k);
+        }
+        rad = Math.max(rad, Math.hypot(cx, cy) + 1);
+        invalidate(cx, cy);
+        return t;
+      }
+      function removeTile(t) {
+        tiles.delete(t.id);
+        const arr = grid.get(gkey(t.cx, t.cy));
+        arr.splice(arr.indexOf(t.id), 1);
+        t.Ks.forEach((K, i) => {
+          const v = verts.get(t.keys[i]), c = t.cs[i];
+          if (c < 30) v.lo &= ~(1 << c); else v.hi &= ~(1 << (c - 30));
+          v.n--;
+          setBad(v);
+          if (v.n === 0) verts.delete(t.keys[i]);
+        });
+        for (const [K, j, side] of tileEdges(t.B, t.a, t.b)) {
+          const k = ekey(K, j), e = edges.get(k);
+          if (side > 0) e.L = 0; else e.R = 0;
+          if (!e.L && !e.R) { edges.delete(k); boundary.delete(k); } else boundary.add(k);
+        }
+        invalidate(t.cx, t.cy);
+      }
+      // 놓으면 새로 규칙을 어기게 되는 꼭짓점 수
+      function costOf(g) {
+        let c = 0;
+        g.Ks.forEach((K, i) => {
+          const v = verts.get(kkey(K));
+          if (v && v.bad) return;
+          const [lo, hi] = bitsAdd(v ? v.lo : 0, v ? v.hi : 0, g.cs[i]);
+          if (!partialOK(idxOf(K), lo, hi)) c++;
+        });
+        return c;
+      }
+      // 경계 변 하나에 붙일 수 있는 조각들(화면 밖 조각도 '맞는 조각 수'를 셀 때는 넣는다)
+      function candidates(e) {
+        const empty = e.L ? -1 : 1, out = [];
+        for (let k = 0; k < N; k++) {
+          if (k === e.j) continue;
+          for (const s of [1, -1]) {
+            if ((k > e.j ? s : -s) !== empty) continue;
+            const B = s > 0 ? e.K : kplus(e.K, k, -1), a = Math.min(e.j, k), b = Math.max(e.j, k);
+            const g = tileGeom(B, a, b), poly = g.Ks.map(posOf);
+            const cx = (poly[0][0] + poly[2][0]) / 2, cy = (poly[0][1] + poly[2][1]) / 2;
+            if (!canPlace(poly, cx, cy)) continue;
+            let contact = 0;
+            for (const [K2, j2] of tileEdges(B, a, b)) if (edges.has(ekey(K2, j2))) contact++;
+            out.push({ B, a, b, cost: costOf(g), contact, inside: cx * cx + cy * cy <= RMAX * RMAX });
+          }
+        }
+        return out;
+      }
+      function info(k) {
+        let c = cache.get(k);
+        if (!c) {
+          const cs = candidates(edges.get(k));
+          c = { cs, nOk: cs.reduce((n, x) => n + (x.cost === 0 ? 1 : 0), 0) };
+          cache.set(k, c);
+        }
+        return c;
+      }
+      // 이웃 변이 많이 닿는 자리(오목한 곳)일수록 잘 붙는다: 닿는 변이 하나 늘 때마다 8배
+      function pick(list) {
+        let s = 0;
+        for (const c of list) s += Math.pow(CONTACT_W, c.contact - 1);
+        let r = rnd() * s;
+        for (const c of list) { r -= Math.pow(CONTACT_W, c.contact - 1); if (r <= 0) return c; }
+        return list[list.length - 1];
+      }
+      function step(mode) {
+        const all = [], ok = [], forced = [];
+        for (const k of boundary) {
+          const { cs, nOk } = info(k);
+          for (const c of cs) { if (!c.inside) continue; all.push(c); if (c.cost === 0) ok.push(c); }
+          if (nOk === 1) for (const c of cs) if (c.cost === 0 && c.inside) forced.push(c);
+        }
+        let c, kind;
+        if (mode === 'free') { if (!all.length) return null; c = pick(all); kind = 'free'; }
+        else if (mode === 'forced' && forced.length) { c = pick(forced); kind = 'forced'; }
+        else { if (!ok.length) return null; c = pick(ok); kind = 'guess'; }
+        stats.added++;
+        if (kind === 'forced') stats.forced++; else if (mode === 'forced') stats.guess++;
+        return addTile(c.B, c.a, c.b, kind);
+      }
+      function deadEdges() { const out = []; for (const k of boundary) if (info(k).nOk === 0) out.push(edges.get(k)); return out; }
+      // 떨어졌다 다시 붙기: 막힌 자리에 닿은 조각 하나를 떼어 낸다(씨앗은 그대로)
+      function detachOne() {
+        const dead = deadEdges();
+        if (!dead.length) return false;
+        const e = dead[Math.floor(rnd() * dead.length)], t = tiles.get(e.L || e.R);
+        if (!t || t.kind === 'seed') return false;
+        removeTile(t);
+        stats.detached++;
+        return true;
+      }
+      for (const t of base.seedTiles) addTile(t.K, t.j, t.k, 'seed');
+      return { verts, tiles, stats, step, deadEdges, detachOne, get nBad() { return nBad; }, get rad() { return rad; } };
+    }
+
+    // ── 상태와 화면 ──
+    const ks = { mode: 'forced', speed: 4, detach: false, playing: false, g: null, rnd: null, raf: 0, last: 0, acc: 0, end: '', s: 40, newest: null, run: 0 };
+    let W = 0, H = 0;
+
+    function reset() {
+      ks.playing = false; cancelAnimationFrame(ks.raf); ks.raf = 0;
+      ks.run++;
+      ks.rnd = seeded((Date.now() ^ (ks.run * 2654435761)) >>> 0);
+      ks.g = createGrowth(ks.rnd);
+      ks.end = ''; ks.newest = null; ks.acc = 0;
+    }
+    function loop(ts) {
+      const dt = ks.last ? Math.min(0.1, (ts - ks.last) / 1000) : 0;
+      ks.last = ts;
+      ks.acc += dt * ks.speed;
+      const t0 = performance.now();
+      while (ks.acc >= 1 && performance.now() - t0 < 12) {
+        ks.acc -= 1;
+        const t = ks.g.step(ks.mode);
+        if (!t) { ks.end = ks.g.rad >= RMAX - 0.5 ? 'full' : 'stuck'; break; }
+        ks.newest = t;
+        if (ks.detach && ks.rnd() < DETACH_P && ks.g.detachOne() && ks.newest && !ks.g.tiles.has(ks.newest.id)) ks.newest = null;
+      }
+      if (ks.acc > 3) ks.acc = 3;
+      if (ks.end) { ks.playing = false; ks.acc = 0; }
+      draw();
+      if (ks.playing) ks.raf = requestAnimationFrame(loop);
+    }
+    function play() {
+      prepare();
+      if (!ks.g || ks.end) reset();
+      ks.playing = true; ks.last = 0;
+      cancelAnimationFrame(ks.raf);
+      ks.raf = requestAnimationFrame(loop);
+      draw();
+    }
+    function pause() { ks.playing = false; cancelAnimationFrame(ks.raf); ks.raf = 0; draw(); }
+
+    function drawHidden(ctx) {
+      const g = ks.g, { wins, wc } = base;
+      const P = panelSize(), px = W - P - 12, py = H - P - 12;
+      let mx = 0, my = 0, n = 0;
+      for (const v of g.verts.values()) { mx += v.h[0]; my += v.h[1]; n++; }
+      mx /= n; my /= n;
+      let spread = 0;
+      for (const v of g.verts.values()) spread = Math.max(spread, Math.hypot(v.h[0] - mx, v.h[1] - my));
+      const sc = (P - 20) / (2 * Math.max(1.75, spread + 0.1)), dx = mx - wc[0], dy = my - wc[1];
+      const hp = (x, y) => [px + P / 2 + (x - mx) * sc, py + P / 2 - (y - my) * sc];
+      ctx.fillStyle = SCREEN; ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px - 8, py - 28, P + 16, P + 36, 10); else ctx.rect(px - 8, py - 28, P + 16, P + 36);
+      ctx.fill(); ctx.stroke();
+      // 완전한 무늬라면 숨은 자리가 들어갈 곳(오각형 창 4개). 지금 점들의 가운데에 맞춰 놓는다
+      ctx.save();
+      ctx.beginPath(); ctx.rect(px, py, P, P); ctx.clip();
+      for (const I in wins) {
+        ctx.beginPath();
+        wins[I].forEach((p, i) => { const [x, y] = hp(p[0] + dx, p[1] + dy); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      let out = 0;
+      const blue = new Path2D(), red = new Path2D(), rr = clamp(sc * 0.035, 1.3, 2.4);
+      for (const v of g.verts.values()) {
+        const win = wins[v.I], inside = win && insidePoly(win, v.h[0] - dx, v.h[1] - dy, 0.04);
+        if (!inside) out++;
+        const [x, y] = hp(v.h[0], v.h[1]), path = inside ? blue : red;
+        path.moveTo(x + rr, y); path.arc(x, y, rr, 0, TAU);
+      }
+      ctx.fillStyle = 'rgba(150,205,255,.9)'; ctx.fill(blue);
+      ctx.fillStyle = RED; ctx.fill(red);
+      ctx.restore();
+      label(ctx, '숨은 자리', px, py - 10, { size: 12, weight: 800, color: 'rgba(233,236,245,.85)' });
+      label(ctx, out ? '창 밖 ' + fmtN(out) + '개' : '모두 창 안', px + P, py - 10, { size: 12, weight: 800, color: out ? RED : '#8ce99a', align: 'right' });
+      return { out, spread };
+    }
+    const fmtN = n => n.toLocaleString('ko-KR');
+    const panelSize = () => Math.round(clamp(Math.min(W, H) * 0.32, 110, 210));
+
+    let last = { out: 0, spread: 0, dead: 0 };
+    function draw() {
+      const f = fitCanvas(cv), ctx = f.ctx;
+      W = f.w; H = f.h;
+      ctx.fillStyle = SCREEN; ctx.fillRect(0, 0, W, H);
+      prepare();
+      if (!ks.g) reset();
+      const g = ks.g;
+      const tgt = (Math.min(W, H) / 2 - 16) / (g.rad + 0.6);
+      ks.s = ks.playing ? Math.min(tgt, ks.s + (tgt - ks.s) * 0.08) : tgt;
+      // 넓은 화면이면 무늬를 숨은 자리 그림 왼쪽 빈 곳의 가운데에 놓는다
+      const s = ks.s, left = (W - panelSize() - 24) / 2, ox = left >= (g.rad + 0.6) * s + 8 ? left : W / 2, oy = H / 2;
+      const X = x => ox + x * s, Y = y => oy - y * s;
+      const trace = (path, t) => { t.poly.forEach((p, i) => (i ? path.lineTo(X(p[0]), Y(p[1])) : path.moveTo(X(p[0]), Y(p[1])))); path.closePath(); };
+      const thin = new Path2D(), thick = new Path2D(), seedP = new Path2D();
+      for (const t of g.tiles.values()) { trace(t.thick ? thick : thin, t); if (t.kind === 'seed') trace(seedP, t); }
+      ctx.fillStyle = COL_THIN; ctx.fill(thin);
+      ctx.fillStyle = COL_THICK; ctx.fill(thick);
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = SCREEN; ctx.lineWidth = clamp(s * 0.05, 0.6, 1.6);
+      ctx.stroke(thin); ctx.stroke(thick);
+      ctx.strokeStyle = YEL; ctx.lineWidth = 2; ctx.stroke(seedP);
+      // 골라서 붙인 자리(한 가지뿐인 자리부터에서 무작위로 고른 곳)
+      if (ks.mode === 'forced') {
+        const dots = new Path2D(), r = clamp(s * 0.2, 3.5, 6.5);
+        for (const t of g.tiles.values()) if (t.kind === 'guess') { dots.moveTo(X(t.cx) + r, Y(t.cy)); dots.arc(X(t.cx), Y(t.cy), r, 0, TAU); }
+        ctx.strokeStyle = 'rgba(11,16,32,.95)'; ctx.lineWidth = 2.4; ctx.stroke(dots);
+        ctx.fillStyle = YEL; ctx.fill(dots);
+      }
+      // 막힌 자리: 맞는 조각이 하나도 없는 빈 변
+      const dead = ks.mode === 'free' ? [] : g.deadEdges();
+      if (dead.length) {
+        const p = new Path2D();
+        for (const e of dead) { const a = posOf(e.K), b = [a[0] + E5[e.j][0], a[1] + E5[e.j][1]]; p.moveTo(X(a[0]), Y(a[1])); p.lineTo(X(b[0]), Y(b[1])); }
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(11,16,32,.9)'; ctx.lineWidth = clamp(s * 0.16, 3, 6); ctx.stroke(p);
+        ctx.strokeStyle = RED; ctx.lineWidth = clamp(s * 0.09, 1.8, 3.5); ctx.stroke(p);
+      }
+      // 규칙을 어긴 꼭짓점
+      if (g.nBad) {
+        const p = new Path2D(), r = clamp(s * 0.07, 1.6, 3.5);
+        for (const v of g.verts.values()) if (v.bad) { p.moveTo(X(v.x) + r, Y(v.y)); p.arc(X(v.x), Y(v.y), r, 0, TAU); }
+        ctx.strokeStyle = 'rgba(11,16,32,.9)'; ctx.lineWidth = 1.4; ctx.stroke(p);
+        ctx.fillStyle = RED; ctx.fill(p);
+      }
+      if (ks.newest && g.tiles.has(ks.newest.id) && ks.playing) {
+        const p = new Path2D(); trace(p, ks.newest);
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4; ctx.stroke(p);
+      }
+      const h = drawHidden(ctx);
+      last = { out: h.out, spread: h.spread, dead: dead.length };
+      updateUI();
+    }
+
+    function updateUI() {
+      const g = ks.g, st = g.stats;
+      modeBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kmode === ks.mode)));
+      speedBtns.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.kspeed) === ks.speed)));
+      detBtn.setAttribute('aria-pressed', String(ks.detach));
+      modeNote.textContent = MODE_NOTE[ks.mode];
+      playBtn.textContent = ks.playing ? '❚❚ 멈추기' : st.added && !ks.end ? '▶ 계속 키우기' : '▶ 키우기';
+      playBtn.setAttribute('aria-pressed', String(ks.playing));
+      const lines = ['붙은 조각 <b>' + fmtN(g.tiles.size) + '</b>개' + (st.detached ? ' · 떨어진 조각 ' + fmtN(st.detached) + '개' : '')];
+      if (ks.mode === 'free' || g.nBad) lines.push('규칙을 어긴 꼭짓점: <b>' + fmtN(g.nBad) + '</b>개');
+      if (ks.mode !== 'free') lines.push('막힌 자리(맞는 조각이 하나도 없는 변): <b>' + fmtN(last.dead) + '</b>개' + (last.dead ? '' : ' <span class="good">(없어요)</span>'));
+      if (ks.mode === 'forced') lines.push('한 가지뿐인 자리에 붙임 ' + fmtN(st.forced) + '번 · 골라서 붙임 <b>' + fmtN(st.guess) + '</b>번(노란 점)');
+      lines.push('숨은 자리가 퍼진 정도: <b>' + last.spread.toFixed(2) + '</b> (완전한 무늬는 1.6쯤)');
+      readout.innerHTML = lines.join('<br>');
+      statusEl.innerHTML = ks.end === 'full'
+          ? (last.dead ? '<strong>화면 끝(반지름 15칸)까지 자랐지만, 막힌 자리 ' + fmtN(last.dead) + '개가 틈과 구멍으로 남았어요.</strong> 이 틈은 끝내 메울 수 없어요.'
+            : g.nBad ? '<strong>화면 끝(반지름 15칸)까지 자랐지만, 규칙을 어긴 꼭짓점이 ' + fmtN(g.nBad) + '개예요.</strong>'
+            : '<strong>다 자랐어요.</strong> 막힌 자리 없이 화면 끝(반지름 15칸)까지 채웠어요.') + ' ‘처음부터 다시’를 누르면 다른 무작위 수로 다시 키워요.'
+        : ks.end === 'stuck' ? '<strong>더 붙일 맞는 조각이 없어서 멈췄어요.</strong> 남은 빈 변은 모두 막힌 자리예요.'
+        : ks.playing ? '자라는 중이에요. 하얀 테두리가 방금 붙은 조각이에요.'
+        : st.added ? '멈췄어요. ‘▶ 계속 키우기’를 누르면 이어서 자라요.'
+        : '가운데 노란 테두리가 씨앗(완전한 펜로즈 무늬 한 조각)이에요. 붙이는 규칙을 고르고 ‘▶ 키우기’를 누르세요.';
+    }
+
+    playBtn.addEventListener('click', () => (ks.playing ? pause() : play()));
+    resetBtn.addEventListener('click', () => { reset(); draw(); });
+    modeBtns.forEach(b => b.addEventListener('click', () => {
+      if (ks.mode === b.dataset.kmode) return;
+      ks.mode = b.dataset.kmode;
+      const was = ks.playing;
+      reset();
+      if (was) play(); else draw();
+    }));
+    speedBtns.forEach(b => b.addEventListener('click', () => { ks.speed = Number(b.dataset.kspeed); updateUI(); }));
+    detBtn.addEventListener('click', () => { ks.detach = !ks.detach; updateUI(); });
+
+    return { draw, hide: () => { if (ks.playing) pause(); } };
+  })();
+
   /* ═════════════════ 탭 ═════════════════ */
   const tabs = $$('[role="tab"]');
   function showTab(name, focus) {
@@ -2134,7 +2605,10 @@
       if (on && focus) t.focus();
     });
     $$('[data-panel]').forEach(p => (p.hidden = p.dataset.panel !== name));
-    if (name === 'line') { Plane.hide(); Line.draw(); } else { Line.hide(); Plane.draw(); }
+    if (name !== 'line') Line.hide();
+    if (name !== 'plane') Plane.hide();
+    if (name !== 'grow') Grow.hide();
+    if (name === 'line') Line.draw(); else if (name === 'plane') Plane.draw(); else Grow.draw();
     if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   }
   tabs.forEach((t, i) => {
@@ -2146,13 +2620,14 @@
     });
   });
 
-  const current = () => (location.hash === '#plane' ? 'plane' : 'line');
+  const current = () => { const h = location.hash.slice(1); return h === 'plane' || h === 'grow' ? h : 'line'; };
   showTab(current());
 
   let resizeTimer = 0;
   function redrawAll() {
     if (current() === 'plane' || !$('#panel-plane').hidden) { Plane.requestDraw(); Plane.spark(); }
     if (!$('#panel-line').hidden) Line.draw();
+    if (!$('#panel-grow').hidden) Grow.draw();
   }
   window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redrawAll, 120); });
   document.addEventListener('fullscreenchange', () => setTimeout(redrawAll, 60));

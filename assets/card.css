@@ -124,6 +124,18 @@
 .stage-cell { position: relative; min-width: 0; }
 .stage-pair.is-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 #space-canvas { cursor: grab; }
+
+/* ③ 준결정 키우기 */
+#kg-canvas { aspect-ratio: 4 / 3; max-height: calc(100vh - 190px); min-height: 300px; }
+@media (min-width: 961px) {
+  #panel-grow .sim-stage { position: sticky; top: 72px; }
+}
+.kg-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 2px 0; font-size: 14px; color: var(--ink-2); }
+.kg-legend .sw { display: inline-block; width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; }
+.kg-legend .sw-seed { border: 2.5px solid #f2b705; border-radius: 3px; background: rgb(255,150,60); }
+.kg-legend .sw-guess { border-radius: 50%; background: #ffd43b; box-shadow: 0 0 0 1.5px #0b1020; transform: scale(.8); }
+.kg-legend .sw-dead { height: 4px; width: 16px; vertical-align: 3px; border-radius: 2px; background: #ff6b6b; box-shadow: 0 0 0 1.5px #0b1020; }
+.kg-legend .sw-bad { border-radius: 50%; background: #ff6b6b; box-shadow: 0 0 0 1.5px #0b1020; transform: scale(.7); }
 /* 나란히 볼 때는 조금 세로로 긴 그림 두 장. 화면 높이를 넘지 않게 막아요. */
 .stage-pair.is-split #plane-canvas,
 .stage-pair.is-split #space-canvas { aspect-ratio: 4 / 5; max-height: calc(100vh - 230px); min-height: 300px; }
@@ -475,5 +487,6 @@ input[type="range"]:disabled { opacity: .4; cursor: default; }
   .stage-pair.is-split { grid-template-columns: 1fr; }
   .stage-pair.is-split #plane-canvas,
   .stage-pair.is-split #space-canvas { aspect-ratio: 1 / 1; max-height: none; }
+  #kg-canvas { aspect-ratio: 1 / 1; }
   .explain-body { padding: 0 16px 16px; }
 }

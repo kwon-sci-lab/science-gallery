@@ -1237,7 +1237,7 @@
     const growSpeedBtns = $$('#grow-speed [data-gspeed]');
     const ORD = ['첫째', '둘째', '셋째', '넷째', '다섯째', '여섯째', '일곱째', '여덟째'];
     const grow = {
-      active: false, playing: false, speed: 4, verts: null, edges: null, tiles: null, order: null,
+      active: false, playing: false, speed: 1.5, verts: null, edges: null, tiles: null, order: null,
       count: 0, batch: 0, raf: 0, last: 0, acc: 0, seen: null, tileCnt: null, filled: null,
       nVerts: 0, hidKeys: null, same: null, hidList: null, newest: -1, start: -1, radius: 0,
       ox: 0, oy: 0, box: null, hMin: 0, hMax: 0, cv: null, g: null

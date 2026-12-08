@@ -3,6 +3,7 @@
   ① 한 줄 결정: 정사각 격자를 기울어진 띠로 잘라 직선 위로 떨어뜨린다(자르고 투영하기).
   ② 평면 결정: 드브라위 다중 격자. 방향 180°·j/N 인 평행선 묶음 N개, 교점마다 마름모 하나.
   ③ 준결정 키우기: 씨앗에 마름모 조각을 무작위로 붙이되 꼭짓점 규칙으로 거른다(아무렇게나 / 규칙만 / 한 가지뿐인 자리부터).
+  ④ 원자로 만들기: 원자 500개의 분자 동역학. 두 원자 사이 에너지의 우물 모양에 따라 육각형·정사각형 결정 또는 10겹 준결정이 저절로 생긴다.
   설계 문서: 설계/1-1 준결정.md (공개 안 됨)
 */
 (function () {
@@ -2595,6 +2596,419 @@
     return { draw, hide: () => { if (ks.playing) pause(); } };
   })();
 
+  /* ═════════════════ ④ 원자로 만들기 ═════════════════
+     원자 한 종류 500개가 서로 끌고 밀며 움직인다(분자 동역학). 두 원자 사이 에너지는 레너드-존스-가우스 모양(우물 하나 또는 둘).
+     Engel·Trebin(2007, PRL 98, 225505): 우물 거리 1.52, 깊이 1.8, 폭 σ² = 0.02 이면 10겹 준결정이 저절로 생긴다.
+  */
+  const Atoms = (function () {
+    // 원자 세 종류. V(r) = 1/r¹² − 2/r⁶ − ε·exp(−(r−r₀)²/(2σ²)), σ² = 0.02 (Engel·Trebin 2007)
+    const TYPES = {
+      one: { eps: 0, r0: 1.52, T: 0.30, m: 6, lo: 0.8, hi: 1.35, bond: 1.25 },
+      sq:  { eps: 1.1, r0: 1.40, T: 0.40, m: 4, lo: 0.8, hi: 1.2, bond: 1.2 },
+      dec: { eps: 1.8, r0: 1.52, T: 0.47, m: 10, lo: 1.3, hi: 1.75, bond: 1.2 },
+    };
+    const N_AT = 500, DT = 0.01, GAMMA = 0.3, RC = 2.5, SKIN = 0.35, S2 = 0.02;
+
+    function potential(type) {
+      const { eps, r0 } = type;
+      const U = r => Math.pow(r, -12) - 2 * Math.pow(r, -6) - eps * Math.exp(-(r - r0) * (r - r0) / (2 * S2));
+      const dU = r => -12 * Math.pow(r, -13) + 12 * Math.pow(r, -7) + eps * (r - r0) / S2 * Math.exp(-(r - r0) * (r - r0) / (2 * S2));
+      return { U, dU, shift: U(RC) };
+    }
+
+    // 분자 동역학: 뉴턴 운동 + 열에 의한 무작위 흔들림(랑주뱅), 압력이 0이 되게 상자 크기를 맞춘다. 상자는 주기 경계.
+    function createSim(type, rnd) {
+      const N = N_AT, RC2 = RC * RC, RL = RC + SKIN, RL2 = RL * RL;
+      const { U, dU, shift } = potential(type);
+      const R2MIN = 0.25, TN = 8192, dr2 = (RC2 - R2MIN) / TN;
+      const tU = new Float64Array(TN + 2), tF = new Float64Array(TN + 2);
+      for (let k = 0; k <= TN + 1; k++) { const r = Math.sqrt(R2MIN + k * dr2); tU[k] = U(r) - shift; tF[k] = -dU(r) / r; }
+      const x = new Float64Array(N), y = new Float64Array(N), vx = new Float64Array(N), vy = new Float64Array(N);
+      const fx = new Float64Array(N), fy = new Float64Array(N), x0 = new Float64Array(N), y0 = new Float64Array(N);
+      let L = Math.sqrt(N / 0.78), nbr = new Int32Array(N * 24), start = new Int32Array(N + 1), epot = 0, vir = 0, steps = 0;
+      const wrap = d => (d > L / 2 ? d - L : d < -L / 2 ? d + L : d);
+      function buildList() {
+        const nc = Math.max(3, Math.floor(L / RL)), cs = L / nc;
+        const head = new Int32Array(nc * nc).fill(-1), next = new Int32Array(N), cell = new Int32Array(N);
+        for (let i = 0; i < N; i++) {
+          const cx = Math.min(nc - 1, Math.floor(x[i] / cs)), cy = Math.min(nc - 1, Math.floor(y[i] / cs));
+          cell[i] = cy * nc + cx; next[i] = head[cell[i]]; head[cell[i]] = i;
+        }
+        let p = 0;
+        for (let i = 0; i < N; i++) {
+          start[i] = p;
+          const cx = cell[i] % nc, cy = (cell[i] - cx) / nc;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const c = ((cy + dy + nc) % nc) * nc + (cx + dx + nc) % nc;
+            for (let j = head[c]; j >= 0; j = next[j]) {
+              if (j <= i) continue;
+              const ddx = wrap(x[j] - x[i]), ddy = wrap(y[j] - y[i]);
+              if (ddx * ddx + ddy * ddy < RL2) {
+                if (p >= nbr.length) { const nn = new Int32Array(nbr.length * 2); nn.set(nbr); nbr = nn; }
+                nbr[p++] = j;
+              }
+            }
+          }
+          x0[i] = x[i]; y0[i] = y[i];
+        }
+        start[N] = p;
+      }
+      function forces() {
+        fx.fill(0); fy.fill(0);
+        let e = 0, w = 0;
+        const h = L / 2;
+        for (let i = 0; i < N; i++) {
+          const xi = x[i], yi = y[i];
+          for (let q = start[i], qe = start[i + 1]; q < qe; q++) {
+            const j = nbr[q];
+            let ddx = x[j] - xi, ddy = y[j] - yi;
+            if (ddx > h) ddx -= L; else if (ddx < -h) ddx += L;
+            if (ddy > h) ddy -= L; else if (ddy < -h) ddy += L;
+            const r2 = ddx * ddx + ddy * ddy;
+            if (r2 >= RC2) continue;
+            let u, f;
+            if (r2 < R2MIN) { const r = Math.sqrt(r2); u = U(r) - shift; f = -dU(r) / r; }
+            else { const t = (r2 - R2MIN) / dr2, k = t | 0, s = t - k; u = tU[k] + (tU[k + 1] - tU[k]) * s; f = tF[k] + (tF[k + 1] - tF[k]) * s; }
+            e += u; w += f * r2;
+            fx[i] -= f * ddx; fy[i] -= f * ddy; fx[j] += f * ddx; fy[j] += f * ddy;
+          }
+        }
+        epot = e; vir = w;
+      }
+      let spare = null;
+      function gauss() {
+        if (spare !== null) { const g = spare; spare = null; return g; }
+        let u, v, s;
+        do { u = 2 * rnd() - 1; v = 2 * rnd() - 1; s = u * u + v * v; } while (s >= 1 || s === 0);
+        const k = Math.sqrt(-2 * Math.log(s) / s);
+        spare = v * k; return u * k;
+      }
+      // 처음: 상자 안에 무작위로 흩어 놓는다(서로 0.85보다 가깝지 않게)
+      for (let placed = 0, tries = 0; placed < N; ) {
+        if (++tries > N * 20000) throw new Error('atoms init');
+        const px = rnd() * L, py = rnd() * L;
+        let ok = true;
+        for (let j = 0; j < placed && ok; j++) { const dx = wrap(x[j] - px), dy = wrap(y[j] - py); if (dx * dx + dy * dy < 0.7225) ok = false; }
+        if (ok) { x[placed] = px; y[placed] = py; placed++; }
+      }
+      buildList(); forces();
+      function kinT() { let k = 0; for (let i = 0; i < N; i++) k += vx[i] * vx[i] + vy[i] * vy[i]; return k / (2 * N); }
+      function step(T) {
+        const h = DT / 2, c1 = Math.exp(-GAMMA * DT), c2 = Math.sqrt((1 - c1 * c1) * T);
+        let maxd = 0;
+        for (let i = 0; i < N; i++) {
+          vx[i] += h * fx[i]; vy[i] += h * fy[i];
+          x[i] += h * vx[i]; y[i] += h * vy[i];
+          vx[i] = c1 * vx[i] + c2 * gauss(); vy[i] = c1 * vy[i] + c2 * gauss();
+          x[i] += h * vx[i]; y[i] += h * vy[i];
+          if (x[i] < 0) { x[i] += L; x0[i] += L; } else if (x[i] >= L) { x[i] -= L; x0[i] -= L; }
+          if (y[i] < 0) { y[i] += L; y0[i] += L; } else if (y[i] >= L) { y[i] -= L; y0[i] -= L; }
+          const d2 = (x[i] - x0[i]) * (x[i] - x0[i]) + (y[i] - y0[i]) * (y[i] - y0[i]);
+          if (d2 > maxd) maxd = d2;
+        }
+        if (maxd > SKIN * SKIN / 4) buildList();
+        forces();
+        for (let i = 0; i < N; i++) { vx[i] += h * fx[i]; vy[i] += h * fy[i]; }
+        steps++;
+        // 압력을 0으로: 20걸음마다 상자를 조금 늘이거나 줄인다
+        if (steps % 20 === 0) {
+          const P = (N * kinT() + vir / 2) / (L * L), s = Math.min(1.002, Math.max(0.998, 1 + 0.002 * P));
+          for (let i = 0; i < N; i++) { x[i] *= s; y[i] *= s; }
+          L *= s; buildList(); forces();
+        }
+      }
+      // 원자마다 m겹 방향 질서 ψ = 이웃 방향각 × m 의 평균. 둘레(1.8 안)와 다시 평균해 매끄럽게.
+      const pre = new Float64Array(N), pim = new Float64Array(N), cnt = new Int32Array(N);
+      const sre = new Float64Array(N), sim = new Float64Array(N), scn = new Int32Array(N);
+      function order() {
+        const { m, lo, hi } = type, sg = m % 2 ? -1 : 1, lo2 = lo * lo, hi2 = hi * hi, h = L / 2;
+        pre.fill(0); pim.fill(0); cnt.fill(0);
+        for (let i = 0; i < N; i++) for (let q = start[i]; q < start[i + 1]; q++) {
+          const j = nbr[q];
+          let ddx = x[j] - x[i], ddy = y[j] - y[i];
+          if (ddx > h) ddx -= L; else if (ddx < -h) ddx += L;
+          if (ddy > h) ddy -= L; else if (ddy < -h) ddy += L;
+          const r2 = ddx * ddx + ddy * ddy;
+          if (r2 < lo2 || r2 > hi2) continue;
+          const a = m * Math.atan2(ddy, ddx), c = Math.cos(a), s = Math.sin(a);
+          pre[i] += c; pim[i] += s; pre[j] += sg * c; pim[j] += sg * s; cnt[i]++; cnt[j]++;
+        }
+        let gr = 0, gi = 0;
+        for (let i = 0; i < N; i++) { if (cnt[i]) { pre[i] /= cnt[i]; pim[i] /= cnt[i]; } gr += pre[i]; gi += pim[i]; }
+        sre.set(pre); sim.set(pim); scn.fill(1);
+        for (let i = 0; i < N; i++) for (let q = start[i]; q < start[i + 1]; q++) {
+          const j = nbr[q], ddx = wrap(x[j] - x[i]), ddy = wrap(y[j] - y[i]);
+          if (ddx * ddx + ddy * ddy > 3.24) continue;
+          sre[i] += pre[j]; sim[i] += pim[j]; sre[j] += pre[i]; sim[j] += pim[i]; scn[i]++; scn[j]++;
+        }
+        for (let i = 0; i < N; i++) { sre[i] /= scn[i]; sim[i] /= scn[i]; }
+        return Math.hypot(gr, gi) / N;
+      }
+      // 회절 무늬: S(k) = |Σ exp(i k·r)|² / N,  k = 2π(a, b)/L,  a, b = −M/2 … M/2−1
+      function diffraction(M) {
+        const out = new Float32Array(M * M), half = M / 2;
+        const er = new Float64Array(N * (half + 1)), ei = new Float64Array(N * (half + 1));
+        const fr = new Float64Array(N * M), fi = new Float64Array(N * M);
+        const w = 2 * Math.PI / L;
+        for (let i = 0; i < N; i++) {
+          // y 방향: b = 0 … M/2
+          const cy = Math.cos(w * y[i]), sy = Math.sin(w * y[i]);
+          let c = 1, s = 0;
+          for (let b = 0; b <= half; b++) { er[i * (half + 1) + b] = c; ei[i * (half + 1) + b] = s; const nc = c * cy - s * sy; s = c * sy + s * cy; c = nc; }
+          // x 방향: a = −M/2 … M/2−1
+          const cx = Math.cos(w * x[i]), sx = Math.sin(w * x[i]);
+          c = Math.cos(-half * w * x[i]); s = Math.sin(-half * w * x[i]);
+          for (let a = 0; a < M; a++) { fr[i * M + a] = c; fi[i * M + a] = s; const nc = c * cx - s * sx; s = c * sx + s * cx; c = nc; }
+        }
+        for (let b = 0; b <= half; b++) {
+          for (let a = 0; a < M; a++) {
+            let re = 0, im = 0;
+            for (let i = 0; i < N; i++) {
+              const p = fr[i * M + a], q = fi[i * M + a], u = er[i * (half + 1) + b], v = ei[i * (half + 1) + b];
+              re += p * u - q * v; im += p * v + q * u;
+            }
+            const I = (re * re + im * im) / N;
+            if (b < half) out[(half + b) * M + a] = I;
+            out[(half - b) * M + (M - a) % M] = I;   // k와 −k는 세기가 같다
+          }
+        }
+        out[half * M + half] = 0;
+        return out;
+      }
+      return {
+        N, x, y, type, steps: () => steps, get L() { return L; }, get epot() { return epot; },
+        step, kinT, order, diffraction, sre, sim, nbr, start, wrap,
+      };
+    }
+
+    const cv = $('#at-canvas'), potCv = $('#at-pot'), enCv = $('#at-energy');
+    const typeBtns = $$('[data-atype]'), speedBtns = $$('[data-aspeed]');
+    const playBtn = $('#at-play'), resetBtn = $('#at-reset'), tIn = $('#at-temp'), tOut = $('#at-temp-out');
+    const readout = $('#at-readout'), statusEl = $('#at-status'), typeNote = $('#at-type-note');
+    const DM = 80;   // 회절 무늬 격자 수
+    const TYPE_NOTE = {
+      one: '원자끼리 거리 1에서 가장 편해요(우물 하나). 아르곤 같은 원자를 흉내 낼 때 쓰는 에너지 모양이에요(레너드-존스).',
+      sq: '거리 1과 1.40 두 곳에서 편해요(우물 둘). 1.40은 정사각형의 대각선 ÷ 변(√2 = 1.414…)에 가까워요.',
+      dec: '거리 1과 1.52 두 곳에서 편해요(우물 둘). 1.52는 정사각형의 대각선 ÷ 변(1.414…)과 정오각형의 대각선 ÷ 변(황금비 1.618…) 사이예요.',
+    };
+    const SOLID = { one: '육각형 결정', sq: '정사각형 결정', dec: '10겹 준결정' };
+    const SPOTS = { one: 6, sq: 4, dec: 10 };
+
+    const as = { tname: 'dec', T: TYPES.dec.T, speed: 400, playing: false, sim: null, run: 0, raf: 0, ord: 0, ordS: 0, solid: false, hist: [], diff: null, diffAt: 0, diffDirty: true, lastOrderAt: -1 };
+    let W = 0, H = 0;
+
+    function reset() {
+      as.playing = false; cancelAnimationFrame(as.raf); as.raf = 0;
+      as.run++;
+      const rnd = seeded((Date.now() ^ (as.run * 2654435761)) >>> 0);
+      as.sim = createSim(TYPES[as.tname], rnd);
+      as.ord = as.sim.order(); as.ordS = as.ord; as.solid = false; as.melted = false;
+      as.hist = [];
+      as.diff = null; as.diffDirty = true;
+    }
+    function loop() {
+      const sim = as.sim, t0 = performance.now();
+      let n = 0;
+      while (n < as.speed && performance.now() - t0 < 12) {
+        for (let k = 0; k < 4 && n < as.speed; k++, n++) {
+          sim.step(as.T);
+          if (sim.steps() % 200 === 0 && sim.steps() >= 2000) { as.hist.push({ s: sim.steps(), e: sim.epot / sim.N }); if (as.hist.length > 600) as.hist.splice(0, as.hist.length - 600); }
+        }
+      }
+      if (n) as.diffDirty = true;
+      draw();
+      if (as.playing) as.raf = requestAnimationFrame(loop);
+    }
+    function play() {
+      if (!as.sim) reset();
+      as.playing = true;
+      cancelAnimationFrame(as.raf);
+      as.raf = requestAnimationFrame(loop);
+      updateUI();
+    }
+    function pause() { as.playing = false; cancelAnimationFrame(as.raf); as.raf = 0; draw(); }
+
+    const HUE_N = 36;
+    function draw() {
+      const f = fitCanvas(cv), ctx = f.ctx;
+      W = f.w; H = f.h;
+      ctx.fillStyle = SCREEN; ctx.fillRect(0, 0, W, H);
+      if (!as.sim) reset();
+      const sim = as.sim, N = sim.N, L = sim.L, type = TYPES[as.tname];
+      // 질서: 그릴 때마다(최소 3프레임에 한 번) 다시 잰다
+      if (sim.steps() !== as.lastOrderAt) {
+        as.ord = sim.order(); as.lastOrderAt = sim.steps();
+        as.ordS += (as.ord - as.ordS) * 0.15;
+        if (!as.solid && as.ordS > 0.47) { as.solid = true; as.melted = false; }
+        else if (as.solid && as.ordS < 0.3) { as.solid = false; as.melted = true; }
+      }
+      // 배치: 넓으면 상자는 왼쪽, 회절 무늬는 오른쪽. 좁으면 회절 무늬를 오른쪽 아래에 겹쳐 놓는다
+      const wide = W - H >= 150;
+      const P = wide ? Math.round(clamp(Math.min(W - H - 40, H * 0.46), 110, 320)) : Math.round(clamp(Math.min(W, H) * 0.3, 100, 200));
+      const B = wide ? Math.min(H - 24, W - P - 60) : Math.min(W, H) - 24, GAP = 40;
+      const gx = wide ? Math.max(12, (W - B - GAP - P) / 2) : (W - B) / 2;
+      const bx = gx, by = (H - B) / 2, s = B / L;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(bx, by, B, B); ctx.clip();
+      ctx.fillStyle = '#0e1530'; ctx.fillRect(bx, by, B, B);
+      // 가까운 원자끼리 선
+      const bond2 = type.bond * type.bond, bonds = new Path2D(), { nbr, start, x, y } = sim;
+      for (let i = 0; i < N; i++) for (let q = start[i]; q < start[i + 1]; q++) {
+        const j = nbr[q], dx = sim.wrap(x[j] - x[i]), dy = sim.wrap(y[j] - y[i]);
+        if (dx * dx + dy * dy > bond2) continue;
+        const X1 = bx + x[i] * s, Y1 = by + y[i] * s;
+        bonds.moveTo(X1, Y1); bonds.lineTo(X1 + dx * s, Y1 + dy * s);
+        if (Math.abs(x[i] + dx - x[j]) > 1e-6 || Math.abs(y[i] + dy - y[j]) > 1e-6) {   // 상자 끝을 넘는 선은 반대쪽에도
+          const X2 = bx + x[j] * s, Y2 = by + y[j] * s; bonds.moveTo(X2, Y2); bonds.lineTo(X2 - dx * s, Y2 - dy * s);
+        }
+      }
+      ctx.strokeStyle = 'rgba(205,215,240,.32)'; ctx.lineWidth = clamp(s * 0.07, 1, 2.2); ctx.stroke(bonds);
+      // 원자: 색 = 둘레 무늬의 방향(같은 색 = 같은 방향), 회색 = 아직 무질서
+      const r = clamp(s * 0.3, 2.2, 11), paths = Array.from({ length: HUE_N + 1 }, () => new Path2D());
+      for (let i = 0; i < N; i++) {
+        const re = sim.sre[i], im = sim.sim[i], mag = Math.hypot(re, im);
+        const b = mag < 0.45 ? HUE_N : Math.floor(((Math.atan2(im, re) / TAU + 1) % 1) * HUE_N) % HUE_N;
+        const oxs = [0], oys = [0], ax = x[i] * s, ay = y[i] * s;   // 상자 끝에 걸친 원자는 반대쪽에도
+        if (ax < r) oxs.push(B); else if (ax > B - r) oxs.push(-B);
+        if (ay < r) oys.push(B); else if (ay > B - r) oys.push(-B);
+        for (const ox of oxs) for (const oy of oys) { const X = bx + ax + ox, Y = by + ay + oy; paths[b].moveTo(X + r, Y); paths[b].arc(X, Y, r, 0, TAU); }
+      }
+      ctx.fillStyle = '#6f7894'; ctx.fill(paths[HUE_N]);
+      for (let b = 0; b < HUE_N; b++) { ctx.fillStyle = 'hsl(' + Math.round(b * 360 / HUE_N + 200) + ',80%,63%)'; ctx.fill(paths[b]); }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1; ctx.strokeRect(bx - 0.5, by - 0.5, B + 1, B + 1);
+      // 회절 무늬
+      const px = wide ? gx + B + GAP + 8 : W - P - 14, py = wide ? (H - P) / 2 + 10 : H - P - 14;
+      drawDiffraction(ctx, px, py, P);
+      updateUI();
+    }
+
+    const dcv = document.createElement('canvas'); dcv.width = dcv.height = DM;
+    const dctx = dcv.getContext('2d'), dimg = dctx.createImageData(DM, DM);
+    function drawDiffraction(ctx, px, py, P) {
+      const now = performance.now();
+      if (!as.diff || (as.diffDirty && now - as.diffAt > (as.playing ? 600 : 0))) {
+        as.diff = as.sim.diffraction(DM); as.diffAt = now; as.diffDirty = false;
+        const D = as.diff, top = Math.log1p(as.sim.N * 0.3), h = DM / 2;
+        for (let b = 0; b < DM; b++) for (let a = 0; a < DM; a++) {
+          const k = b * DM + a, inside = (a - h) * (a - h) + (b - h) * (b - h) <= h * h;
+          const v = inside ? Math.min(1, Math.log1p(D[k]) / top) : 0, g = Math.pow(v, 1.3);
+          const o = ((DM - 1 - b) * DM + a) * 4;   // 위쪽이 +k_y
+          dimg.data[o] = 40 + 215 * g; dimg.data[o + 1] = 60 + 195 * g; dimg.data[o + 2] = 110 + 145 * g; dimg.data[o + 3] = inside ? 255 : 0;
+        }
+        dctx.putImageData(dimg, 0, 0);
+      }
+      ctx.fillStyle = SCREEN; ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px - 8, py - 28, P + 16, P + 36, 10); else ctx.rect(px - 8, py - 28, P + 16, P + 36);
+      ctx.fill(); ctx.stroke();
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.beginPath(); ctx.arc(px + P / 2, py + P / 2, P / 2, 0, TAU); ctx.clip();
+      ctx.fillStyle = '#28406e'; ctx.fillRect(px, py, P, P);
+      ctx.drawImage(dcv, px, py, P, P);
+      // 밝은 점은 크기를 키워 또렷하게
+      const D = as.diff, h = DM / 2, cell = P / DM, glow = new Path2D();
+      for (let b = 0; b < DM; b++) for (let a = 0; a < DM; a++) {
+        const I = D[b * DM + a];
+        if (I < 20 || (a - h) * (a - h) + (b - h) * (b - h) > h * h) continue;
+        const X = px + (a + 0.5) * cell, Y = py + (DM - 1 - b + 0.5) * cell, rr = clamp((Math.log(I) - 2) * cell * 0.5, 1.5, 6);
+        glow.moveTo(X + rr, Y); glow.arc(X, Y, rr, 0, TAU);
+      }
+      ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fill(glow);
+      ctx.restore();
+      label(ctx, '회절 무늬', px, py - 10, { size: 12, weight: 800, color: 'rgba(233,236,245,.85)' });
+      if (as.solid) label(ctx, '밝은 점 ' + SPOTS[as.tname] + '개씩', px + P, py - 10, { size: 12, weight: 800, color: '#8ce99a', align: 'right' });
+    }
+
+    function drawPot() {
+      const f = fitCanvas(potCv), ctx = f.ctx, w = f.w, h = f.h, type = TYPES[as.tname], { U, shift } = potential(type);
+      ctx.fillStyle = SCREEN; ctx.fillRect(0, 0, w, h);
+      const r1 = 0.85, r2 = 2.6, ylo = -3.1, yhi = 1.2, ml = 30, mr = 10, mt = 22, mb = 22;
+      const X = r => ml + (r - r1) / (r2 - r1) * (w - ml - mr), Y = v => mt + (yhi - v) / (yhi - ylo) * (h - mt - mb);
+      ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(ml, Y(0)); ctx.lineTo(w - mr, Y(0)); ctx.stroke();
+      for (const r of [1, 1.5, 2, 2.5]) label(ctx, String(r), X(r), h - 6, { size: 11, color: 'rgba(233,236,245,.6)', align: 'center' });
+      for (const v of [0, -1, -2]) label(ctx, String(v), ml - 6, Y(v) + 4, { size: 11, color: 'rgba(233,236,245,.6)', align: 'right' });
+      ctx.save();
+      ctx.beginPath(); ctx.rect(ml, mt - 6, w - ml - mr, h - mt - mb + 10); ctx.clip();
+      ctx.beginPath();
+      for (let px = ml; px <= w - mr; px++) {
+        const r = r1 + (px - ml) / (w - ml - mr) * (r2 - r1), yy = Y(clamp(r < RC ? U(r) - shift : 0, ylo - 1, yhi + 1));
+        if (px === ml) ctx.moveTo(px, yy); else ctx.lineTo(px, yy);
+      }
+      ctx.strokeStyle = '#ffa94d'; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.restore();
+      // 우물(움푹한 곳): 원자가 머물기 좋아하는 거리
+      const wells = [];
+      for (let r = 0.9; r < RC; r += 0.002) { const a = U(r - 0.002), b = U(r), c = U(r + 0.002); if (b < a && b < c) wells.push(r); }
+      wells.forEach((r, k) => {
+        const v = U(r) - shift;
+        ctx.fillStyle = '#74c0fc'; ctx.beginPath(); ctx.arc(X(r), Y(v), 4, 0, TAU); ctx.fill();
+        label(ctx, k ? '우물 ' + type.r0.toFixed(2) : '우물 1', X(r), Y(v) + 18, { size: 11, weight: 800, color: '#74c0fc', align: 'center' });
+      });
+      label(ctx, '두 원자 사이의 에너지', 8, 15, { size: 11, weight: 800, color: 'rgba(233,236,245,.8)' });
+      label(ctx, '거리 →', w - mr, Y(0) - 6, { size: 11, color: 'rgba(233,236,245,.55)', align: 'right' });
+    }
+
+    function drawEnergy() {
+      const f = fitCanvas(enCv), ctx = f.ctx, w = f.w, h = f.h, hs = as.hist;
+      ctx.fillStyle = SCREEN; ctx.fillRect(0, 0, w, h);
+      label(ctx, '원자 하나의 평균 에너지', 8, 16, { size: 11, weight: 800, color: 'rgba(233,236,245,.8)' });
+      if (hs.length < 2) { label(ctx, '2천 걸음부터 그려요', 8, 40, { size: 11, color: 'rgba(233,236,245,.5)' }); return; }
+      let lo = Infinity, hi = -Infinity;
+      for (const p of hs) { lo = Math.min(lo, p.e); hi = Math.max(hi, p.e); }
+      if (hi - lo < 0.3) { const c = (hi + lo) / 2; lo = c - 0.15; hi = c + 0.15; }
+      const s0 = hs[0].s, s1 = Math.max(hs[hs.length - 1].s, s0 + 1), ml = 8, mr = 8, mt = 24, mb = 8;
+      const X = s => ml + (s - s0) / (s1 - s0) * (w - ml - mr), Y = e => mt + (hi - e) / (hi - lo) * (h - mt - mb);
+      ctx.beginPath();
+      hs.forEach((p, i) => (i ? ctx.lineTo(X(p.s), Y(p.e)) : ctx.moveTo(X(p.s), Y(p.e))));
+      ctx.strokeStyle = '#ffa94d'; ctx.lineWidth = 2; ctx.stroke();
+      label(ctx, hs[hs.length - 1].e.toFixed(2), w - 8, 16, { size: 12, weight: 800, color: '#ffa94d', align: 'right' });
+    }
+
+    const fmtN = n => n.toLocaleString('ko-KR');
+    function updateUI() {
+      const sim = as.sim, st = sim.steps(), m = TYPES[as.tname].m;
+      typeBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.atype === as.tname)));
+      speedBtns.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.aspeed) === as.speed)));
+      typeNote.textContent = TYPE_NOTE[as.tname];
+      tOut.textContent = as.T.toFixed(2);
+      if (Number(tIn.value) !== as.T) tIn.value = String(as.T);
+      playBtn.textContent = as.playing ? '❚❚ 멈추기' : st ? '▶ 계속' : '▶ 시작';
+      playBtn.setAttribute('aria-pressed', String(as.playing));
+      readout.innerHTML = [
+        '원자 <b>' + sim.N + '</b>개 · 계산한 걸음 <b>' + fmtN(st) + '</b>번',
+        m + '겹 질서(방향이 한쪽으로 맞춰진 정도): <b>' + as.ordS.toFixed(2) + '</b> (0 무질서 ~ 1 완전)',
+        '빽빽한 정도: 넓이 1에 원자 <b>' + (sim.N / (sim.L * sim.L)).toFixed(2) + '</b>개',
+      ].join('<br>');
+      statusEl.innerHTML = as.solid
+        ? '<strong>' + SOLID[as.tname] + '이 생겼어요.</strong> ' + (as.tname === 'dec'
+          ? '회절 무늬에 밝은 점 10개가 고리를 이뤄요. 원자들이 오각형과 큰 고리(가운데 원자 하나를 원자 10개쯤이 둘러싼 모양)로 모였지만, 무늬는 되풀이되지 않아요.'
+          : '회절 무늬의 밝은 점이 ' + SPOTS[as.tname] + '개씩 고리를 이뤄요. 같은 모양이 끝없이 되풀이되는 보통 결정이에요.')
+        : !st ? '원자 ' + sim.N + '개를 상자 안에 무작위로 흩어 놓았어요. 원자를 고르고 ‘▶ 시작’을 누르세요.'
+        : as.melted ? '<strong>녹았어요.</strong> 원자들이 다시 무질서하게 움직여요. 온도를 낮추면 다시 굳을 수 있어요.'
+        : as.ordS > 0.3 ? '같은 색(같은 방향)으로 맞춰진 덩어리가 생겨 자라고 있어요.'
+        : as.playing ? '원자들이 열 때문에 무작위로 움직이며 서로 끌고 밀어요. 아직 무질서한 액체예요.'
+        : '멈췄어요. ‘▶ 계속’을 누르면 이어서 움직여요.';
+      drawEnergy();
+    }
+
+    playBtn.addEventListener('click', () => (as.playing ? pause() : play()));
+    resetBtn.addEventListener('click', () => { const was = as.playing; reset(); if (was) play(); else draw(); });
+    typeBtns.forEach(b => b.addEventListener('click', () => {
+      if (as.tname === b.dataset.atype) return;
+      as.tname = b.dataset.atype; as.T = TYPES[as.tname].T;
+      const was = as.playing;
+      reset(); drawPot();
+      if (was) play(); else draw();
+    }));
+    speedBtns.forEach(b => b.addEventListener('click', () => { as.speed = Number(b.dataset.aspeed); updateUI(); }));
+    tIn.addEventListener('input', () => { as.T = Number(tIn.value); tOut.textContent = as.T.toFixed(2); });
+
+    return { draw: () => { draw(); drawPot(); }, hide: () => { if (as.playing) pause(); } };
+  })();
+
   /* ═════════════════ 탭 ═════════════════ */
   const tabs = $$('[role="tab"]');
   function showTab(name, focus) {
@@ -2608,7 +3022,8 @@
     if (name !== 'line') Line.hide();
     if (name !== 'plane') Plane.hide();
     if (name !== 'grow') Grow.hide();
-    if (name === 'line') Line.draw(); else if (name === 'plane') Plane.draw(); else Grow.draw();
+    if (name !== 'atoms') Atoms.hide();
+    if (name === 'line') Line.draw(); else if (name === 'plane') Plane.draw(); else if (name === 'grow') Grow.draw(); else Atoms.draw();
     if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   }
   tabs.forEach((t, i) => {
@@ -2620,7 +3035,7 @@
     });
   });
 
-  const current = () => { const h = location.hash.slice(1); return h === 'plane' || h === 'grow' ? h : 'line'; };
+  const current = () => { const h = location.hash.slice(1); return h === 'plane' || h === 'grow' || h === 'atoms' ? h : 'line'; };
   showTab(current());
 
   let resizeTimer = 0;
@@ -2628,6 +3043,7 @@
     if (current() === 'plane' || !$('#panel-plane').hidden) { Plane.requestDraw(); Plane.spark(); }
     if (!$('#panel-line').hidden) Line.draw();
     if (!$('#panel-grow').hidden) Grow.draw();
+    if (!$('#panel-atoms').hidden) Atoms.draw();
   }
   window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redrawAll, 120); });
   document.addEventListener('fullscreenchange', () => setTimeout(redrawAll, 60));

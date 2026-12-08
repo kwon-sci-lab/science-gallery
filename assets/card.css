@@ -490,3 +490,17 @@ input[type="range"]:disabled { opacity: .4; cursor: default; }
   #kg-canvas { aspect-ratio: 1 / 1; }
   .explain-body { padding: 0 16px 16px; }
 }
+
+/* ④ 원자로 만들기 */
+#at-canvas { aspect-ratio: 4 / 3; max-height: calc(100vh - 190px); min-height: 300px; }
+@media (min-width: 961px) {
+  #panel-atoms .sim-stage { position: sticky; top: 72px; }
+}
+.at-mini { display: block; width: 100%; height: 132px; margin-top: 10px; border-radius: 8px; background: var(--screen); }
+.at-mini.at-energy { height: 96px; }
+.kg-legend .sw-grain { border-radius: 50%; background: conic-gradient(#74c0fc, #b197fc, #f783ac, #ffa94d, #8ce99a, #74c0fc); transform: scale(.85); }
+.kg-legend .sw-liquid { border-radius: 50%; background: #6f7894; transform: scale(.85); }
+.kg-legend .sw-bond { height: 2px; width: 16px; vertical-align: 4px; background: rgba(120, 130, 160, .9); }
+@media (max-width: 560px) {
+  #at-canvas { aspect-ratio: 1 / 1; }
+}

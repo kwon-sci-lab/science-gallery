@@ -3,6 +3,9 @@
 
 .card-page { padding-top: 28px; padding-bottom: 40px; }
 
+/* 카드 페이지는 넓은 화면을 넓게 써요(그림을 크게 보려고). 글은 .explain-body가 52em으로 막아 줘요. */
+.wrap { max-width: 1760px; }
+
 .crumb {
   display: flex;
   align-items: center;
@@ -113,15 +116,17 @@
 
 #line-canvas { aspect-ratio: 16 / 9.5; }
 #chain-canvas { height: 172px; margin-top: 10px; touch-action: auto; }
-#plane-canvas { aspect-ratio: 4 / 3; max-height: 78vh; cursor: grab; }
+#plane-canvas { aspect-ratio: 4 / 3; max-height: calc(100vh - 150px); min-height: 300px; cursor: grab; }
 #plane-canvas.is-dragging { cursor: grabbing; }
 #plane-canvas.is-static { cursor: default; }
 
 /* 2차원 평면과 3차원 좌표 공간을 나란히 */
 .stage-cell { position: relative; min-width: 0; }
 .stage-pair.is-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.stage-pair.is-split #plane-canvas { aspect-ratio: 1 / 1; }
-#space-canvas { aspect-ratio: 1 / 1; max-height: 78vh; cursor: grab; }
+#space-canvas { cursor: grab; }
+/* 나란히 볼 때는 조금 세로로 긴 그림 두 장. 화면 높이를 넘지 않게 막아요. */
+.stage-pair.is-split #plane-canvas,
+.stage-pair.is-split #space-canvas { aspect-ratio: 4 / 5; max-height: calc(100vh - 230px); min-height: 300px; }
 #space-canvas.is-dragging { cursor: grabbing; }
 .stage-tools button.txt { font-size: 14px; }
 .space-cap {
@@ -468,5 +473,7 @@ input[type="range"]:disabled { opacity: .4; cursor: default; }
   #line-canvas { aspect-ratio: 4 / 3; }
   #plane-canvas { aspect-ratio: 1 / 1; }
   .stage-pair.is-split { grid-template-columns: 1fr; }
+  .stage-pair.is-split #plane-canvas,
+  .stage-pair.is-split #space-canvas { aspect-ratio: 1 / 1; max-height: none; }
   .explain-body { padding: 0 16px 16px; }
 }

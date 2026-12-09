@@ -908,3 +908,60 @@ input[type="range"]:disabled { opacity: .4; cursor: default; }
   .ex-tabs .ex-nav a { padding: 6px 12px; font-size: 14px; }
   .ex-pager a { font-size: 15px; padding: 10px 14px; }
 }
+
+/* 하나씩 놓기·키우기 조절 막대(멈춤, 한 개씩, 빠르기)와 각도 조절 (2026-12-09) */
+.player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.player .tool-btn { padding: 6px 11px; font-size: 14px; }
+.player .p-main { min-width: 8.6em; justify-content: center; border-color: var(--accent); color: var(--accent); }
+.player.is-idle .p-step { display: none; }
+
+.player-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+.player-speed .chip { min-height: 30px; padding: 2px 10px; font-size: 13.5px; }
+
+.ex-tabs #sun-canvas, .ex-tabs #grow-canvas { max-height: calc(100vh - 260px); }
+
+.ctl-angle { margin-top: 0; }
+
+.angle-type {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.angle-type input {
+  width: 7em;
+  padding: 5px 8px;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.presets-cap { margin: 12px 0 0; font-size: 13.5px; font-weight: 700; color: var(--ink-3); }
+.presets-cap + .presets { margin-top: 6px; }
+
+@media (max-width: 560px) {
+  .player-speed { margin-left: 0; }
+}

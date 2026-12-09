@@ -121,7 +121,7 @@
   function drawSun(ctx, cx, cy, R, P, o) {
     o = o || {};
     const n1 = o.upto == null ? P.N : o.upto;
-    const s = R / (Math.sqrt(P.N) + 0.9);
+    const s = R / (Math.sqrt(o.fitN || P.N) + 0.9);   // fitN: 이만큼의 씨앗이 화면에 꽉 차게(하나씩 놓을 때 크게 보이려고)
     const rad = Math.max(0.6, (o.seedR || 0.55) * s);
     ctx.globalAlpha = o.dim ? 0.45 : 1;
     for (let b = 0; b < 32; b++) {
@@ -215,15 +215,17 @@
     const slider = $('#sun-angle'), out = $('#sun-angle-out'), turnOut = $('#sun-turn-out');
     const nSlider = $('#sun-n'), nOut = $('#sun-n-out');
     const playBtn = $('#sun-play'), bigBtn = $('#sun-big'), pickBtn = $('#sun-pick');
+    const player = $('#sun-player'), backBtn = $('#sun-back'), fwdBtn = $('#sun-fwd'), numIn = $('#sun-angle-num');
+    const speedBtns = $$('[data-speed]', player);
     const presetBox = $('#sun-presets'), spiralBox = $('#sun-spiral');
 
     const PRESETS = [
-      { label: '90°', v: 90 }, { label: '120°', v: 120 }, { label: '135°', v: 135 }, { label: '144°', v: 144 },
-      { label: '137.4°', v: 137.4 }, { label: '황금각 137.51°', v: GOLD }, { label: '137.6°', v: 137.6 }
+      { label: '90°', v: 90 }, { label: '99.50°', v: 360 / (3 + 1 / PHI) }, { label: '120°', v: 120 }, { label: '135°', v: 135 },
+      { label: '137.4°', v: 137.4 }, { label: '황금각 137.51°', v: GOLD }, { label: '137.6°', v: 137.6 }, { label: '144°', v: 144 }
     ];
     const SPIRALS = [0, 8, 13, 20, 21, 34, 55, 89];
 
-    const st = { deg: GOLD, N: 500, big: false, pick: false, picked: 0, spiral: 0, anim: null };
+    const st = { deg: GOLD, N: 500, big: false, pick: false, picked: 0, spiral: 0, anim: null, speed: 1 };
     let P = null, gap = 0, goldGap = 0, goldN = 0, fams = [], sp = null;
 
     PRESETS.forEach(p => {
@@ -259,28 +261,63 @@
 
     function score() { return goldGap > 0 ? Math.round(100 * gap / goldGap) : 0; }
 
-    /* 하나씩 놓기: 처음 10개는 0.5초에 하나씩, 그다음은 점점 빠르게(모두 13초쯤) */
-    function seedsAt(t) {
-      if (t < 5) return Math.floor(t / 0.5) + 1;
-      return Math.min(st.N, Math.floor(11 + (Math.exp((t - 5) * 1.1) - 1) * 3));
+    /* 하나씩 놓기(2026-12-09 선생님: 너무 빠르고, 멈춰서 볼 시간이 필요하다)
+       지금 각도 그대로 놓는다. '보통'은 처음 12개를 1초에 하나씩, 그다음은 놓은 수에 비례해 점점 빠르게(500개에 1분쯤).
+       ⏸로 멈추고, ◀ 하나 / 하나 ▶로 한 개씩 넘겨 볼 수 있다 */
+    const RAMP_C = 12;
+    function rate(n) { return st.speed * Math.max(1, n / RAMP_C); }
+    function syncPlayer() {
+      const a = st.anim;
+      player.classList.toggle('is-idle', !a);
+      playBtn.textContent = !a ? '▶ 하나씩 놓기' : a.playing ? '⏸ 잠깐 멈춤' : '▶ 이어서';
+      backBtn.disabled = !a || a.n <= 1;
+      fwdBtn.disabled = !a || a.n >= st.N;
+      speedBtns.forEach(b => b.setAttribute('aria-pressed', String(parseFloat(b.dataset.speed) === st.speed)));
+    }
+    function loop() {
+      const a = st.anim, tok = a.tok = (a.tok || 0) + 1;
+      a.last = performance.now();
+      requestAnimationFrame(function tick(ts) {
+        if (st.anim !== a || !a.playing || a.tok !== tok) return;
+        const dt = Math.min(0.1, Math.max(0, (ts - a.last) / 1000));
+        a.last = ts;
+        a.f += rate(a.f) * dt;
+        if (a.f >= st.N) { stopAnim(); update(); return; }
+        const n = Math.floor(a.f);
+        if (n !== a.n) { a.n = n; syncPlayer(); draw(); setStatus(); }
+        requestAnimationFrame(tick);
+      });
     }
     function startAnim() {
-      st.anim = { t0: performance.now(), n: 1 };
-      playBtn.textContent = '■ 멈추기';
-      requestAnimationFrame(tick);
+      st.anim = { n: 1, f: 1, playing: true };
+      syncPlayer(); draw(); setStatus();
+      loop();
     }
     function stopAnim() {
       if (!st.anim) return;
       st.anim = null;
-      playBtn.textContent = '▶ 하나씩 놓기';
+      syncPlayer();
     }
-    function tick(ts) {
-      if (!st.anim) return;
-      const t = (ts - st.anim.t0) / 1000;
-      st.anim.n = seedsAt(t);
-      if (st.anim.n >= st.N) { stopAnim(); update(); return; }
-      draw(); setStatus();
-      requestAnimationFrame(tick);
+    function pauseAnim() {
+      const a = st.anim;
+      if (!a || !a.playing) return;
+      a.playing = false; a.f = a.n;
+      syncPlayer(); setStatus();
+    }
+    function resumeAnim() {
+      const a = st.anim;
+      if (!a || a.playing) return;
+      if (a.n >= st.N) { stopAnim(); update(); return; }
+      a.playing = true; a.f = a.n;
+      syncPlayer(); setStatus();
+      loop();
+    }
+    function stepAnim(d) {
+      const a = st.anim;
+      if (!a) return;
+      a.playing = false;
+      a.n = a.f = clamp(a.n + d, 1, st.N);
+      syncPlayer(); draw(); setStatus();
     }
 
     function draw() {
@@ -292,7 +329,8 @@
       const upto = st.anim ? st.anim.n : P.N;
       const seedR = st.big ? Math.max(0.02, gap / 2 * 0.98) : 0.55;
       const families = st.spiral ? [{ k: st.spiral, color: COL_A, alpha: 0.85 }] : null;
-      const s = drawSun(ctx, cx, cy, R, P, { upto, seedR, families });
+      const fitN = st.anim ? clamp(Math.ceil(upto * 1.25), 30, P.N) : 0;   // 처음 몇 개는 크게, 놓을수록 점점 멀리
+      const s = drawSun(ctx, cx, cy, R, P, { upto, seedR, families, fitN });
 
       // 하나씩 놓는 중: 가장 최근 씨앗까지 팔을 그리고, 앞 씨앗에서 돈 각도를 표시
       if (st.anim && upto <= 40 && upto >= 2) {
@@ -312,10 +350,18 @@
         const mid = a1 + st.deg * Math.PI / 360;
         label(ctx, fmtDeg(st.deg), cx + Math.cos(mid) * (ar + 18), cy + Math.sin(mid) * (ar + 18),
           { size: 14, weight: 800, color: '#ffd43b', align: 'center', baseline: 'middle' });
+      }
+      // 하나씩 놓는 중에는 가장 최근 씨앗에 늘 동그라미와 번호
+      if (st.anim) {
+        const n = upto, X = cx + P.x[n] * s, Y = cy + P.y[n] * s, r = Math.max(seedR * s, 0.55 * s) + 4;
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(cx + P.x[n] * s, cy + P.y[n] * s, 0.55 * s + 4, 0, TAU); ctx.stroke();
-        label(ctx, n + '번째', cx + P.x[n] * s, cy + P.y[n] * s - 0.55 * s - 10,
-          { size: 12, weight: 700, color: '#fff', align: 'center' });
+        ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.stroke();
+        const txt = n + '번째', ty = Y - r - 8;
+        ctx.font = '700 12px "Pretendard Variable", Pretendard, sans-serif';
+        const tw = ctx.measureText(txt).width + 8;
+        ctx.fillStyle = 'rgba(11,16,32,.75)';
+        ctx.fillRect(X - tw / 2, ty - 12, tw, 17);
+        label(ctx, txt, X, ty, { size: 12, weight: 700, color: '#fff', align: 'center' });
       }
 
       // 이웃 찾기
@@ -343,7 +389,10 @@
 
     function setStatus() {
       if (st.anim) {
-        status.innerHTML = '씨앗을 하나씩 놓는 중이에요. <strong>' + st.anim.n + '번째</strong> 씨앗 · 앞 씨앗에서 ' + fmtDeg(st.deg) + ' 돌려 놓아요.';
+        const a = st.anim;
+        status.innerHTML = a.playing
+          ? '씨앗을 하나씩 놓는 중이에요. 지금 <strong>' + a.n + '번째</strong>(모두 ' + st.N + '개) · 새 씨앗은 앞 씨앗에서 ' + fmtDeg(st.deg) + ' 돌린 자리에 놓여요.'
+          : '<strong>잠깐 멈췄어요.</strong> <strong>' + a.n + '번째</strong> 씨앗까지 놓았어요(모두 ' + st.N + '개). <b>하나 ▶</b>와 <b>◀ 하나</b>로 한 개씩 넘겨 보세요.';
         return;
       }
       const sc = score();
@@ -365,6 +414,7 @@
     function update() {
       // 손잡이
       slider.value = st.deg.toFixed(2);
+      if (document.activeElement !== numIn) numIn.value = st.deg.toFixed(2);
       out.textContent = fmtDeg(st.deg);
       const x = st.deg / 360;
       turnOut.textContent = (isGold(st.deg) ? '황금각 · ' : '') + '한 바퀴의 ' + x.toFixed(5) + '배' +
@@ -409,7 +459,25 @@
       setDeg(Math.round((st.deg + parseFloat(b.dataset.d)) * 100) / 100);
     }));
     nSlider.addEventListener('input', () => { st.N = parseInt(nSlider.value, 10); stopAnim(); recompute(); update(); });
-    playBtn.addEventListener('click', () => { if (st.anim) { stopAnim(); update(); } else startAnim(); });
+    numIn.addEventListener('change', () => {
+      const v = parseFloat(numIn.value);
+      if (isFinite(v)) setDeg(Math.round(v * 100) / 100); else update();
+    });
+    numIn.addEventListener('blur', () => { numIn.value = st.deg.toFixed(2); });
+    playBtn.addEventListener('click', () => {
+      if (!st.anim) startAnim();
+      else if (st.anim.playing) pauseAnim();
+      else resumeAnim();
+    });
+    $('#sun-restart').addEventListener('click', () => {
+      const wasPlaying = st.anim && st.anim.playing;
+      startAnim();
+      if (!wasPlaying) pauseAnim();
+    });
+    $('#sun-end').addEventListener('click', () => { stopAnim(); update(); });
+    backBtn.addEventListener('click', () => stepAnim(-1));
+    fwdBtn.addEventListener('click', () => stepAnim(1));
+    speedBtns.forEach(b => b.addEventListener('click', () => { st.speed = parseFloat(b.dataset.speed); syncPlayer(); }));
     bigBtn.addEventListener('click', () => setBig(!st.big));
     pickBtn.addEventListener('click', () => setPick(!st.pick));
     cv.addEventListener('pointerdown', e => {
@@ -427,13 +495,14 @@
     $$('#try-angle [data-go]').forEach(b => b.addEventListener('click', () => {
       const g = b.dataset.go;
       if (g === 'play') { if (!isGold(st.deg)) setDeg(GOLD); startAnim(); }
+      else if (g === 'play-here') { if (st.pick) setPick(false); startAnim(); }
       else if (g === 'gold') setDeg(GOLD);
       else if (g === 'big') setBig(true);
       else if (g === 'pick') { setPick(true); }
       else setDeg(parseFloat(g));
     }));
 
-    recompute(); update();
+    recompute(); update(); syncPlayer();
 
     function show(deg, spiral) {
       if (deg != null) setDeg(deg);
@@ -441,7 +510,8 @@
       if (window.Exhibit) window.Exhibit.go('try-angle');
       else $('#try-angle').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    function stop() { if (st.anim) { stopAnim(); update(); } }
+    // 다른 탭으로 가면 잠깐 멈춤(돌아오면 그 자리에서 이어 볼 수 있다)
+    function stop() { pauseAnim(); }
     return { draw, show, stop };
   })();
 
@@ -519,14 +589,16 @@
   const Grow = (function () {
     const cv = $('#grow-canvas'), gcv = $('#grow-graph'), status = $('#grow-status'), readout = $('#grow-readout');
     const playBtn = $('#grow-play'), resetBtn = $('#grow-reset'), gSlider = $('#grow-g'), gOut = $('#grow-g-out');
+    const backBtn = $('#grow-back'), fwdBtn = $('#grow-fwd'), gPresets = $$('#grow-presets [data-gset]');
     const modeBtns = $$('#grow-mode [data-gmode]'), speedBtns = $$('#grow-speed [data-gspeed]');
+    const RAMP_N = 15;   // '보통'은 처음 15개를 1초에 1.5개, 그다음은 싹 수에 비례해 점점 빠르게
     const G0 = 1.0, G1 = 0.02, RAMP = 450;   // '해바라기처럼': 싹 450개 동안 G를 1.0 → 0.02로 줄인다
     const RV = 6;                              // 화면에 보이는 반지름(생장점 반지름의 6배)
     const MAXK = 1000, M = 720;
     const CT = new Float64Array(M), ST = new Float64Array(M);
     for (let m = 0; m < M; m++) { CT[m] = Math.cos(m / M * TAU); ST[m] = Math.sin(m / M * TAU); }
 
-    const gs = { mode: 'ramp', Gfix: 0.4, speed: 8, playing: false, r: [], th: [], sz: [], div: [], ring: null, acc: 0, last: 0 };
+    const gs = { mode: 'ramp', Gfix: 0.4, speed: 1.5, playing: false, r: [], th: [], sz: [], div: [], gg: [], ring: null, acc: 0, last: 0 };
 
     function Gnow() {
       return gs.mode === 'ramp' ? G0 * Math.pow(G1 / G0, Math.min(1, (gs.r.length - 1) / RAMP)) : gs.Gfix;
@@ -579,11 +651,19 @@
       let dv = (t - gs.th[gs.th.length - 1]) * 180 / Math.PI;
       dv = ((dv % 360) + 360) % 360;
       if (dv > 180) dv = 360 - dv;
-      gs.r.push(1); gs.th.push(t); gs.sz.push(Math.min(0.45, 0.5 * dmin)); gs.div.push(dv);
+      gs.r.push(1); gs.th.push(t); gs.sz.push(Math.min(0.45, 0.5 * dmin)); gs.div.push(dv); gs.gg.push(g);
+    }
+
+    // 싹 하나 빼기: 마지막 싹을 지우고, 그때 밀려난 만큼 되돌린다
+    function removeBud() {
+      if (gs.r.length <= 1) return;
+      const g = gs.gg.pop();
+      gs.r.pop(); gs.th.pop(); gs.sz.pop(); gs.div.pop();
+      for (let i = 0; i < gs.r.length; i++) gs.r[i] /= g;
     }
 
     function reset() {
-      gs.r = [1]; gs.th = [-Math.PI / 2]; gs.sz = [0.45]; gs.div = []; gs.acc = 0;
+      gs.r = [1]; gs.th = [-Math.PI / 2]; gs.sz = [0.45]; gs.div = []; gs.gg = []; gs.acc = 0;
       gs.ring = field(Math.exp(Gnow()));
     }
 
@@ -709,6 +789,7 @@
       else if (n > 40 && a >= 135.5 && a <= 141.5) msg = '싹 사이 각도가 <strong>137.5°(황금각) 근처</strong>에 모였어요. 137.5°라는 숫자는 어디에도 넣지 않았어요!';
       else if (n > 40 && a >= 95 && a <= 106) msg = '137.5°가 아니라 <strong>100°쯤</strong>에 자리 잡았어요. 처음부터 G가 작으면 다른 길로 가기도 해요.';
       else msg = '각도가 180°에서 갈라지고 있어요. 이제 여러 싹을 한꺼번에 피해야 해요.';
+      if (!gs.playing && n > 0 && gs.r.length < MAXK) msg = '<strong>잠깐 멈췄어요.</strong> ' + msg;
       status.innerHTML = msg;
     }
 
@@ -716,10 +797,12 @@
       const G = Gnow();
       gOut.textContent = G.toFixed(2);
       if (gs.mode === 'ramp') gSlider.value = G;
-      gSlider.disabled = gs.mode === 'ramp';
       modeBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.gmode === gs.mode)));
       speedBtns.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.gspeed) === gs.speed)));
-      playBtn.textContent = gs.playing ? '■ 멈추기' : '▶ 키우기';
+      gPresets.forEach(b => b.setAttribute('aria-pressed', String(gs.mode === 'fix' && Math.abs(parseFloat(b.dataset.gset) - gs.Gfix) < 1e-9)));
+      playBtn.textContent = gs.playing ? '⏸ 잠깐 멈춤' : gs.r.length > 1 && gs.r.length < MAXK ? '▶ 이어서' : '▶ 키우기';
+      backBtn.disabled = gs.r.length <= 1;
+      fwdBtn.disabled = gs.r.length >= MAXK;
       const par = parastichy();
       const n = gs.div.length;
       readout.innerHTML =
@@ -737,7 +820,7 @@
       if (!gs.playing) return;
       const dt = Math.min(0.1, (ts - gs.last) / 1000);
       gs.last = ts;
-      gs.acc += dt * gs.speed;
+      gs.acc += dt * gs.speed * Math.max(1, gs.r.length / RAMP_N);
       let added = 0;
       const t0 = performance.now();
       while (gs.acc >= 1 && added < 60 && performance.now() - t0 < 14) {
@@ -757,14 +840,30 @@
     }
     function pause() { gs.playing = false; updateUI(); }
 
+    function step(d) {
+      if (gs.playing) gs.playing = false;
+      if (d > 0) { if (gs.r.length < MAXK) addBud(); } else removeBud();
+      gs.ring = field(Math.exp(Gnow()));
+      render();
+    }
+    // G를 직접 정하면 '정해 두기'로 바뀌고, 지금까지 자란 싹은 그대로 두고 그때부터 그 값으로 자란다
+    function setG(v) {
+      gs.Gfix = v; gs.mode = 'fix'; gSlider.value = v;
+      gs.ring = field(Math.exp(Gnow()));
+      render();
+    }
+
     playBtn.addEventListener('click', () => (gs.playing ? pause() : play()));
     resetBtn.addEventListener('click', () => { reset(); render(); });
+    backBtn.addEventListener('click', () => step(-1));
+    fwdBtn.addEventListener('click', () => step(1));
+    gPresets.forEach(b => b.addEventListener('click', () => setG(parseFloat(b.dataset.gset))));
     modeBtns.forEach(b => b.addEventListener('click', () => {
       gs.mode = b.dataset.gmode;
       if (gs.mode === 'fix') gs.Gfix = parseFloat(gSlider.value);
       reset(); render();
     }));
-    gSlider.addEventListener('input', () => { gs.Gfix = parseFloat(gSlider.value); updateUI(); });
+    gSlider.addEventListener('input', () => setG(parseFloat(gSlider.value)));
     speedBtns.forEach(b => b.addEventListener('click', () => { gs.speed = Number(b.dataset.gspeed); updateUI(); }));
     $$('#try-grow [data-ggo]').forEach(b => b.addEventListener('click', () => {
       const v = b.dataset.ggo;

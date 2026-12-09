@@ -833,3 +833,78 @@ input[type="range"]:disabled { opacity: .4; cursor: default; }
   .math-card, .story { padding: 16px; }
   .intro-text p, .ex-lead { font-size: 16.5px; }
 }
+
+/* 전시 메뉴를 위에 고정한 탭으로, 탭마다 다른 화면 (2026-12-09, assets/exhibit.js가 body에 .ex-tabs를 붙인다) */
+.ex-tabs .ex-nav {
+  position: sticky;
+  top: 60px;
+  z-index: 9;
+  flex-wrap: nowrap;
+  margin: 0;
+  padding: 10px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--bg);
+  box-shadow: 0 0 0 100vmax var(--bg);
+  clip-path: inset(0 -100vmax);
+}
+
+.ex-tabs .ex-nav::-webkit-scrollbar { display: none; }
+
+.ex-tabs .ex-nav::after {
+  content: "";
+  position: absolute;
+  right: -100vmax;
+  bottom: 0;
+  left: -100vmax;
+  height: 1px;
+  background: var(--line);
+}
+
+.ex-tabs .ex-nav a { flex: none; white-space: nowrap; padding: 7px 14px; font-size: 14.5px; }
+.ex-nav a.is-on { border-color: var(--ink); background: var(--ink); color: var(--bg); }
+.ex-nav a.is-on b { color: inherit; opacity: .7; }
+
+.ex-tabs .ex-sec { margin-top: 28px; }
+.ex-tabs .ex-sec[data-tab] { margin-top: 56px; }
+.ex-tabs .ex-sec, .ex-tabs .math-card { scroll-margin-top: 132px; }
+
+/* 고정된 메뉴만큼 그림 칸도 아래에 붙인다 */
+.ex-tabs #sun-canvas, .ex-tabs #grow-canvas { max-height: calc(100vh - 200px); }
+.ex-tabs .intro-fig canvas { max-height: calc(100vh - 190px); }
+@media (min-width: 961px) {
+  .ex-tabs #sim-angle .sim-stage, .ex-tabs #sim-grow .sim-stage { top: 128px; }
+}
+
+.ex-pager {
+  display: flex;
+  gap: 12px;
+  margin-top: 44px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.ex-pager a {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 48%;
+  padding: 12px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 16.5px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.ex-pager a small { font-size: 13px; font-weight: 700; color: var(--ink-3); }
+.ex-pager a b { color: var(--accent); }
+.ex-pager a.next { margin-left: auto; text-align: right; }
+.ex-pager a:hover { border-color: var(--line-strong); box-shadow: var(--shadow); }
+
+@media (max-width: 560px) {
+  .ex-tabs .ex-nav a { padding: 6px 12px; font-size: 14px; }
+  .ex-pager a { font-size: 15px; padding: 10px 14px; }
+}

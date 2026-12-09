@@ -182,6 +182,7 @@
 
     function draw() {
       const { ctx, w, h } = fitCanvas(cv);
+      if (w < 20 || h < 20) return;   // 숨은 탭의 그림은 그리지 않는다
       ctx.fillStyle = SCREEN;
       ctx.fillRect(0, 0, w, h);
       const R = Math.min(w, h) / 2 - 44;
@@ -284,6 +285,7 @@
 
     function draw() {
       const { ctx, w, h } = fitCanvas(cv);
+      if (w < 20 || h < 20) return;   // 숨은 탭의 그림은 그리지 않는다
       ctx.fillStyle = SCREEN;
       ctx.fillRect(0, 0, w, h);
       const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 16;
@@ -436,9 +438,11 @@
     function show(deg, spiral) {
       if (deg != null) setDeg(deg);
       if (spiral != null) setSpiral(spiral);
-      $('#try-angle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (window.Exhibit) window.Exhibit.go('try-angle');
+      else $('#try-angle').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    return { draw, show };
+    function stop() { if (st.anim) { stopAnim(); update(); } }
+    return { draw, show, stop };
   })();
 
   /* ═════════════════ 3 수학 이야기: 그림 ═════════════════ */
@@ -454,7 +458,8 @@
     let layout = { cols: 4, cw: 0, ch: 0 };
 
     function draw() {
-      const w0 = cv.clientWidth || 300;
+      const w0 = cv.clientWidth;
+      if (w0 < 20) return;   // 숨은 탭의 그림은 그리지 않는다
       const cols = w0 >= 520 ? 4 : 2, rows = ITEMS.length / cols;
       const cw = w0 / cols, ch = cw + 34;
       cv.style.height = Math.round(rows * ch) + 'px';
@@ -488,9 +493,11 @@
     const cv = $('#sqrt-canvas');
     const N = 300, PL = place(N, GOLD, 'lin'), PS = place(N, GOLD);
     function draw() {
-      const w0 = cv.clientWidth || 300;
+      const w0 = cv.clientWidth;
+      if (w0 < 20) return;
       cv.style.height = Math.round(w0 / 2 + 30) + 'px';
       const { ctx, w, h } = fitCanvas(cv);
+      if (w < 20 || h < 20) return;   // 숨은 탭의 그림은 그리지 않는다
       ctx.fillStyle = SCREEN;
       ctx.fillRect(0, 0, w, h);
       const R = Math.min(w / 4, (h - 30) / 2) - 10;
@@ -610,6 +617,7 @@
 
     function draw() {
       const { ctx, w, h } = fitCanvas(cv);
+      if (w < 20 || h < 20) return;   // 숨은 탭의 그림은 그리지 않는다
       ctx.fillStyle = SCREEN;
       ctx.fillRect(0, 0, w, h);
       const cx = w / 2, cy = h / 2, s = (Math.min(w, h) / 2 - 14) / RV;
@@ -671,6 +679,7 @@
 
     function drawGraph() {
       const { ctx, w, h } = fitCanvas(gcv);
+      if (w < 20 || h < 20) return;
       ctx.fillStyle = SCREEN;
       ctx.fillRect(0, 0, w, h);
       const L = 34, Rm = 8, T = 10, B = 20;
@@ -766,7 +775,7 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden && gs.playing) pause(); });
 
     reset(); render();
-    return { draw: render };
+    return { draw: render, pause: () => { if (gs.playing) pause(); } };
   })();
 
   /* ═════════════════ 크기 바뀔 때 다시 그리기 ═════════════════ */
@@ -774,6 +783,18 @@
   window.addEventListener('resize', () => {
     clearTimeout(rt);
     rt = setTimeout(() => { Intro.draw(); Sun.draw(); Ladder.draw(); SqrtFig.draw(); Grow.draw(); }, 120);
+  });
+  // 전시 탭을 바꾸면: 안 보이는 탭의 움직임은 멈추고, 새로 보이는 그림은 크기에 맞춰 다시 그린다
+  window.addEventListener('exhibit:show', e => {
+    const id = e.detail && e.detail.id;
+    if (id !== 'try-angle') Sun.stop();
+    if (id !== 'try-grow') Grow.pause();
+    requestAnimationFrame(() => {
+      if (id === 'intro') Intro.draw();
+      else if (id === 'try-angle') Sun.draw();
+      else if (id === 'math') { Ladder.draw(); SqrtFig.draw(); }
+      else if (id === 'try-grow') Grow.draw();
+    });
   });
   Intro.draw(); Ladder.draw(); SqrtFig.draw();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { Intro.draw(); Sun.draw(); Ladder.draw(); SqrtFig.draw(); Grow.draw(); });

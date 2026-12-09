@@ -262,10 +262,11 @@
     function score() { return goldGap > 0 ? Math.round(100 * gap / goldGap) : 0; }
 
     /* 하나씩 놓기(2026-12-09 선생님: 너무 빠르고, 멈춰서 볼 시간이 필요하다)
-       지금 각도 그대로 놓는다. '보통'은 처음 12개를 1초에 하나씩, 그다음은 놓은 수에 비례해 점점 빠르게(500개에 1분쯤).
+       지금 각도 그대로 놓는다. '보통'은 처음 10개를 1초에 1.5개쯤(약 7초), 그다음은 점점 빠르게(500개에 약 18초).
+       (같은 날 선생님: 1분은 너무 느리다 → 1.5배 빠르게 시작하고 더 빨리 가속)
        ⏸로 멈추고, ◀ 하나 / 하나 ▶로 한 개씩 넘겨 볼 수 있다 */
-    const RAMP_C = 12;
-    function rate(n) { return st.speed * Math.max(1, n / RAMP_C); }
+    const RAMP_C = 10;
+    function rate(n) { return 1.5 * st.speed * Math.max(1, Math.pow(n / RAMP_C, 1.5)); }
     function syncPlayer() {
       const a = st.anim;
       player.classList.toggle('is-idle', !a);

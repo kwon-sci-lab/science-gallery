@@ -1,0 +1,780 @@
+/*
+  1-3 해바라기 황금각 — 수학과학관 전시 틀의 첫 견본(2026-12-09)
+  들어가며: 황금각 해바라기에서 두 방향 나선을 켜고 번호를 붙여 센다.
+  해 보기 ①: n번째 씨앗을 각도 n×α, 반지름 √n에 놓는다(보겔 모형, 1979). α를 바꿔 본다.
+  수학 이야기: 분수 사다리 그림, 반지름 n과 √n 비교 그림.
+  해 보기 ②: 새 싹은 반지름 1인 원(생장점 가장자리)에서 앞선 싹들이 미는 힘 Σ1/d³가 가장 작은 곳에 생긴다.
+             싹 하나가 생길 때마다 모든 싹의 반지름이 e^G 배가 된다(두아디·쿠데르 1992의 생각을 따른 모형).
+  설계 문서: 설계/1-3 해바라기.md (공개 안 됨)
+*/
+(function () {
+  'use strict';
+
+  const TAU = Math.PI * 2;
+  const PHI = (1 + Math.sqrt(5)) / 2;
+  const GOLD = 360 * (1 - 1 / PHI);          // 137.5077…°
+  const SCREEN = '#0b1020';
+  const FONT = '"Pretendard Variable", Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+  const COL_A = '#74c0fc';                    // 파란 나선
+  const COL_B = '#f783ac';                    // 분홍 나선
+  const FIBS = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987];
+  const SKIP = 10;                            // 씨앗 크기를 잴 때 가운데 씨앗 몇 개는 뺀다(가운데는 원래 성글다)
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const isFib = k => FIBS.indexOf(k) >= 0;
+  const isGold = d => Math.abs(d - GOLD) < 1e-6;
+
+  function fitCanvas(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = cv.clientWidth, h = cv.clientHeight;
+    const W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function label(ctx, str, x, y, o) {
+    o = o || {};
+    ctx.font = (o.weight || 600) + ' ' + (o.size || 12) + 'px ' + FONT;
+    ctx.fillStyle = o.color || 'rgba(233,236,245,.8)';
+    ctx.textAlign = o.align || 'left';
+    ctx.textBaseline = o.baseline || 'alphabetic';
+    ctx.fillText(str, x, y);
+  }
+
+  // 씨앗 색: 가운데 노랑 → 바깥 주황(32단계)
+  const SEED_COLORS = [];
+  for (let i = 0; i < 32; i++) {
+    const t = i / 31, a = [255, 224, 102], b = [255, 140, 40];
+    SEED_COLORS.push('rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * t)).join(',') + ')');
+  }
+
+  /* ═════════════════ 씨앗 자리와 재기 ═════════════════ */
+
+  // n번째 씨앗(1부터): 반지름 √n, 각도 n×deg. 화면 위쪽에서 시작해 시계 방향으로 돈다. 단위는 c = 1.
+  function place(N, deg, radial) {
+    const a = deg * Math.PI / 180, x = new Float64Array(N + 1), y = new Float64Array(N + 1);
+    for (let n = 1; n <= N; n++) {
+      const r = radial === 'lin' ? n * Math.sqrt(N) / N : Math.sqrt(n), t = n * a - Math.PI / 2;
+      x[n] = r * Math.cos(t); y[n] = r * Math.sin(t);
+    }
+    return { N, deg, x, y };
+  }
+
+  // 가장 가까운 두 씨앗 사이 거리(가운데 skip개 제외). 칸으로 나눠 가까운 쌍만 본다.
+  function minGap(P, skip) {
+    const cell = 2.4, R = Math.sqrt(P.N) + 2, M = Math.ceil(2 * R / cell) + 1;
+    const head = new Int32Array(M * M).fill(-1), next = new Int32Array(P.N + 1).fill(-1);
+    for (let n = skip + 1; n <= P.N; n++) {
+      const k = Math.floor((P.x[n] + R) / cell) * M + Math.floor((P.y[n] + R) / cell);
+      next[n] = head[k]; head[k] = n;
+    }
+    let m = cell;
+    for (let i = skip + 1; i <= P.N; i++) {
+      const gx = Math.floor((P.x[i] + R) / cell), gy = Math.floor((P.y[i] + R) / cell);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        const X = gx + dx, Y = gy + dy;
+        if (X < 0 || Y < 0 || X >= M || Y >= M) continue;
+        for (let j = head[X * M + Y]; j !== -1; j = next[j]) {
+          if (j <= i) continue;
+          const d = Math.hypot(P.x[i] - P.x[j], P.y[i] - P.y[j]);
+          if (d < m) m = d;
+        }
+      }
+    }
+    return m;
+  }
+
+  // i번 씨앗의 가장 가까운 씨앗 k개: [거리, 번호]
+  function nearest(P, i, k) {
+    const arr = [];
+    for (let j = 1; j <= P.N; j++) if (j !== i) arr.push([Math.hypot(P.x[i] - P.x[j], P.y[i] - P.y[j]), j]);
+    arr.sort((a, b) => a[0] - b[0]);
+    return arr.slice(0, k);
+  }
+
+  // 바깥쪽 씨앗의 가까운 이웃 번호 차 두 가지(= 바깥에 보이는 두 나선의 수)
+  function rimFamilies(P) {
+    const i = Math.max(2, Math.round(P.N * 0.93));
+    const out = [];
+    for (const [, j] of nearest(P, i, 6)) {
+      const d = Math.abs(j - i);
+      if (out.indexOf(d) < 0) out.push(d);
+      if (out.length === 2) break;
+    }
+    return out.sort((a, b) => a - b);
+  }
+
+  // 각도가 분수 p/q바퀴에 아주 가까워서 씨앗 N개 안에서 곧은 바큇살 q줄로 보이는지
+  function spokes(deg, N) {
+    const x = deg / 360;
+    for (let q = 1; q <= 89; q++) {
+      const p = Math.round(x * q);
+      if (Math.abs(x - p / q) * q * N < 0.5) return { p, q };
+    }
+    return null;
+  }
+
+  // 해바라기 그리기. o: { upto, seedR(c 단위), families: [{k, color, maxD}], dim }
+  function drawSun(ctx, cx, cy, R, P, o) {
+    o = o || {};
+    const n1 = o.upto == null ? P.N : o.upto;
+    const s = R / (Math.sqrt(P.N) + 0.9);
+    const rad = Math.max(0.6, (o.seedR || 0.55) * s);
+    ctx.globalAlpha = o.dim ? 0.45 : 1;
+    for (let b = 0; b < 32; b++) {
+      ctx.fillStyle = SEED_COLORS[b];
+      ctx.beginPath();
+      for (let n = 1; n <= n1; n++) {
+        if (Math.min(31, Math.floor(Math.sqrt(n / P.N) * 32)) !== b) continue;
+        const X = cx + P.x[n] * s, Y = cy + P.y[n] * s;
+        ctx.moveTo(X + rad, Y);
+        ctx.arc(X, Y, rad, 0, TAU);
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (o.families) for (const f of o.families) {
+      ctx.strokeStyle = f.color;
+      ctx.lineWidth = f.width || clamp(s * 0.18, 1, 2.4);
+      ctx.globalAlpha = f.alpha || 0.9;
+      ctx.beginPath();
+      const md2 = f.maxD ? f.maxD * f.maxD : Infinity;
+      for (let n = 1; n + f.k <= n1; n++) {
+        const j = n + f.k, dx = P.x[j] - P.x[n], dy = P.y[j] - P.y[n];
+        if (dx * dx + dy * dy > md2) continue;
+        ctx.moveTo(cx + P.x[n] * s, cy + P.y[n] * s);
+        ctx.lineTo(cx + P.x[j] * s, cy + P.y[j] * s);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    return s;
+  }
+
+  // 나선 k개에 번호 붙이기: 맨 바깥 씨앗 k개가 나선마다 하나씩이다
+  function numberFamily(ctx, cx, cy, s, P, k, color, off) {
+    const items = [];
+    for (let n = P.N - k + 1; n <= P.N; n++) {
+      let a = Math.atan2(P.y[n], P.x[n]) + Math.PI / 2;
+      a = ((a % TAU) + TAU) % TAU;
+      items.push([a, n]);
+    }
+    items.sort((p, q) => p[0] - q[0]);
+    const size = k > 40 ? 9.5 : 11;
+    items.forEach(([, n], i) => {
+      const r = Math.hypot(P.x[n], P.y[n]), f = (r + (off || 1.35)) / r;
+      label(ctx, String(i + 1), cx + P.x[n] * s * f, cy + P.y[n] * s * f,
+        { size, weight: 800, color, align: 'center', baseline: 'middle' });
+    });
+  }
+
+  function fmtDeg(d) { return isGold(d) ? '137.51°' : d.toFixed(2) + '°'; }
+
+  /* ═════════════════ 1 들어가며 ═════════════════ */
+  const Intro = (function () {
+    const cv = $('#intro-canvas'), btnA = $('#intro-a'), btnB = $('#intro-b'), cap = $('#intro-cap');
+    const P = place(500, GOLD);
+    const fam = rimFamilies(P);           // 예: [34, 55]
+    const st = { a: false, b: false };
+
+    function draw() {
+      const { ctx, w, h } = fitCanvas(cv);
+      ctx.fillStyle = SCREEN;
+      ctx.fillRect(0, 0, w, h);
+      const R = Math.min(w, h) / 2 - 44;
+      const families = [];
+      if (st.a) families.push({ k: fam[0], color: COL_A, maxD: 3.2 });
+      if (st.b) families.push({ k: fam[1], color: COL_B, maxD: 3.2 });
+      const s = drawSun(ctx, w / 2, h / 2, R, P, { seedR: 0.6, families, dim: families.length > 0 });
+      if (st.a) numberFamily(ctx, w / 2, h / 2, s, P, fam[0], COL_A, 1.4);
+      if (st.b) numberFamily(ctx, w / 2, h / 2, s, P, fam[1], COL_B, st.a ? 2.9 : 1.4);
+    }
+
+    function update() {
+      btnA.setAttribute('aria-pressed', String(st.a));
+      btnB.setAttribute('aria-pressed', String(st.b));
+      if (st.a && st.b) cap.innerHTML = '파란 나선 <strong>' + fam[0] + '개</strong>, 분홍 나선 <strong>' + fam[1] + '개</strong>. 서로 반대로 감기고, 둘 다 피보나치 수예요. 그것도 이웃한 두 피보나치 수예요.';
+      else if (st.a) cap.innerHTML = '파란 나선은 <strong>' + fam[0] + '개</strong>예요. 테두리의 번호를 따라 세어 보세요.';
+      else if (st.b) cap.innerHTML = '분홍 나선은 <strong>' + fam[1] + '개</strong>예요. 파란 나선과 반대 방향으로 감겨요.';
+      else cap.textContent = '단추를 눌러 나선을 켜 보세요. 바깥 테두리에 나선마다 번호가 붙어요.';
+      draw();
+    }
+
+    btnA.addEventListener('click', () => { st.a = !st.a; update(); });
+    btnB.addEventListener('click', () => { st.b = !st.b; update(); });
+    return { draw };
+  })();
+
+  /* ═════════════════ 2 해 보기: 각도 바꾸기 ═════════════════ */
+  const Sun = (function () {
+    const cv = $('#sun-canvas'), status = $('#sun-status'), readout = $('#sun-readout');
+    const slider = $('#sun-angle'), out = $('#sun-angle-out'), turnOut = $('#sun-turn-out');
+    const nSlider = $('#sun-n'), nOut = $('#sun-n-out');
+    const playBtn = $('#sun-play'), bigBtn = $('#sun-big'), pickBtn = $('#sun-pick');
+    const presetBox = $('#sun-presets'), spiralBox = $('#sun-spiral');
+
+    const PRESETS = [
+      { label: '90°', v: 90 }, { label: '120°', v: 120 }, { label: '135°', v: 135 }, { label: '144°', v: 144 },
+      { label: '137.4°', v: 137.4 }, { label: '황금각 137.51°', v: GOLD }, { label: '137.6°', v: 137.6 }
+    ];
+    const SPIRALS = [0, 8, 13, 20, 21, 34, 55, 89];
+
+    const st = { deg: GOLD, N: 500, big: false, pick: false, picked: 0, spiral: 0, anim: null };
+    let P = null, gap = 0, goldGap = 0, goldN = 0, fams = [], sp = null;
+
+    PRESETS.forEach(p => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.textContent = p.label;
+      b.addEventListener('click', () => setDeg(p.v));
+      p.btn = b; presetBox.appendChild(b);
+    });
+    SPIRALS.forEach(k => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.textContent = k ? String(k) : '끄기';
+      b.addEventListener('click', () => setSpiral(k));
+      b.dataset.k = k; spiralBox.appendChild(b);
+    });
+
+    function recompute() {
+      P = place(st.N, st.deg);
+      gap = minGap(P, SKIP);
+      if (goldN !== st.N) { goldGap = minGap(place(st.N, GOLD), SKIP); goldN = st.N; }
+      fams = rimFamilies(P);
+      sp = spokes(st.deg, st.N);
+      if (st.picked > st.N) st.picked = 0;
+    }
+
+    function setDeg(d) {
+      st.deg = clamp(d, 0, 180);
+      stopAnim();
+      recompute(); update();
+    }
+    function setSpiral(k) { st.spiral = k; update(); }
+    function setBig(on) { st.big = on; update(); }
+    function setPick(on) { st.pick = on; if (!on) st.picked = 0; update(); }
+
+    function score() { return goldGap > 0 ? Math.round(100 * gap / goldGap) : 0; }
+
+    /* 하나씩 놓기: 처음 10개는 0.5초에 하나씩, 그다음은 점점 빠르게(모두 13초쯤) */
+    function seedsAt(t) {
+      if (t < 5) return Math.floor(t / 0.5) + 1;
+      return Math.min(st.N, Math.floor(11 + (Math.exp((t - 5) * 1.1) - 1) * 3));
+    }
+    function startAnim() {
+      st.anim = { t0: performance.now(), n: 1 };
+      playBtn.textContent = '■ 멈추기';
+      requestAnimationFrame(tick);
+    }
+    function stopAnim() {
+      if (!st.anim) return;
+      st.anim = null;
+      playBtn.textContent = '▶ 하나씩 놓기';
+    }
+    function tick(ts) {
+      if (!st.anim) return;
+      const t = (ts - st.anim.t0) / 1000;
+      st.anim.n = seedsAt(t);
+      if (st.anim.n >= st.N) { stopAnim(); update(); return; }
+      draw(); setStatus();
+      requestAnimationFrame(tick);
+    }
+
+    function draw() {
+      const { ctx, w, h } = fitCanvas(cv);
+      ctx.fillStyle = SCREEN;
+      ctx.fillRect(0, 0, w, h);
+      const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 16;
+      const upto = st.anim ? st.anim.n : P.N;
+      const seedR = st.big ? Math.max(0.02, gap / 2 * 0.98) : 0.55;
+      const families = st.spiral ? [{ k: st.spiral, color: COL_A, alpha: 0.85 }] : null;
+      const s = drawSun(ctx, cx, cy, R, P, { upto, seedR, families });
+
+      // 하나씩 놓는 중: 가장 최근 씨앗까지 팔을 그리고, 앞 씨앗에서 돈 각도를 표시
+      if (st.anim && upto <= 40 && upto >= 2) {
+        const n = upto, a1 = Math.atan2(P.y[n - 1], P.x[n - 1]), a2 = Math.atan2(P.y[n], P.x[n]);
+        const L = (Math.sqrt(n) + 1.4) * s;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(233,236,245,.45)';
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a1) * L, cy + Math.sin(a1) * L); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(233,236,245,.9)';
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a2) * L, cy + Math.sin(a2) * L); ctx.stroke();
+        const ar = Math.min(L * 0.55, 46 + n);
+        ctx.strokeStyle = '#ffd43b';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(cx, cy, ar, a1, a1 + st.deg * Math.PI / 180); ctx.stroke();
+        const mid = a1 + st.deg * Math.PI / 360;
+        label(ctx, fmtDeg(st.deg), cx + Math.cos(mid) * (ar + 18), cy + Math.sin(mid) * (ar + 18),
+          { size: 14, weight: 800, color: '#ffd43b', align: 'center', baseline: 'middle' });
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx + P.x[n] * s, cy + P.y[n] * s, 0.55 * s + 4, 0, TAU); ctx.stroke();
+        label(ctx, n + '번째', cx + P.x[n] * s, cy + P.y[n] * s - 0.55 * s - 10,
+          { size: 12, weight: 700, color: '#fff', align: 'center' });
+      }
+
+      // 이웃 찾기
+      if (st.picked && !st.anim) {
+        const i = st.picked, X = cx + P.x[i] * s, Y = cy + P.y[i] * s;
+        const nb = nearest(P, i, 6);
+        ctx.lineWidth = 2;
+        nb.forEach(([, j], idx) => {
+          const d = j - i, good = isFib(Math.abs(d));
+          const Xj = cx + P.x[j] * s, Yj = cy + P.y[j] * s;
+          ctx.strokeStyle = good ? 'rgba(140,233,154,.95)' : 'rgba(255,107,107,.95)';
+          ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(Xj, Yj); ctx.stroke();
+          if (idx < 4) {
+            const L = Math.hypot(Xj - X, Yj - Y) || 1, ex = Xj + (Xj - X) / L * 26, ey = Yj + (Yj - Y) / L * 26;
+            ctx.fillStyle = 'rgba(11,16,32,.8)';
+            ctx.fillRect(ex - 19, ey - 10, 38, 19);
+            label(ctx, (d > 0 ? '+' : '−') + Math.abs(d), ex, ey,
+              { size: 12.5, weight: 800, color: good ? '#8ce99a' : '#ff8787', align: 'center', baseline: 'middle' });
+          }
+        });
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(X, Y, Math.max(6, seedR * s + 3), 0, TAU); ctx.stroke();
+      }
+    }
+
+    function setStatus() {
+      if (st.anim) {
+        status.innerHTML = '씨앗을 하나씩 놓는 중이에요. <strong>' + st.anim.n + '번째</strong> 씨앗 · 앞 씨앗에서 ' + fmtDeg(st.deg) + ' 돌려 놓아요.';
+        return;
+      }
+      const sc = score();
+      if (sp) {
+        status.innerHTML = sp.q === 1
+          ? '씨앗이 모두 같은 방향에 놓여 <strong>한 줄</strong>이 돼요.'
+          : '한 바퀴의 <strong>' + sp.p + '/' + sp.q + '</strong>만큼 돌아서 ' + sp.q + '번째마다 같은 방향으로 돌아와요. 씨앗이 <strong>' + sp.q + '줄 바큇살</strong>로 겹쳐 쌓이고 줄 사이가 비어요.';
+      } else if (isGold(st.deg)) {
+        status.innerHTML = '<strong>황금각</strong>이에요. 씨앗이 빈틈없이 고르게 퍼지고, ' + fams[0] + '개와 ' + fams[1] + '개의 나선이 보여요.';
+      } else if (sc >= 90) {
+        status.innerHTML = '씨앗이 꽤 고르게 퍼졌어요. 바깥에 나선 ' + fams[0] + '개와 ' + fams[1] + '개가 보여요.';
+      } else if (sc >= 40) {
+        status.innerHTML = '바깥으로 갈수록 나선 사이에 <strong>빈틈</strong>이 생겨요. 씨앗을 늘리면 빈틈이 더 커져요.';
+      } else {
+        status.innerHTML = '씨앗이 몇 갈래로 몰리고 그 사이가 <strong>텅 비어요</strong>.';
+      }
+    }
+
+    function update() {
+      // 손잡이
+      slider.value = st.deg.toFixed(2);
+      out.textContent = fmtDeg(st.deg);
+      const x = st.deg / 360;
+      turnOut.textContent = (isGold(st.deg) ? '황금각 · ' : '') + '한 바퀴의 ' + x.toFixed(5) + '배' +
+        (sp && sp.q > 1 ? ' = ' + sp.p + '/' + sp.q + '바퀴' : '');
+      PRESETS.forEach(p => p.btn.setAttribute('aria-pressed', String(Math.abs(p.v - st.deg) < 1e-6)));
+      $$('button', spiralBox).forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.k) === st.spiral)));
+      nSlider.value = st.N; nOut.textContent = st.N;
+      bigBtn.setAttribute('aria-pressed', String(st.big));
+      pickBtn.setAttribute('aria-pressed', String(st.pick));
+      cv.classList.toggle('is-pick', st.pick);
+
+      // 재 보기
+      const sc = score();
+      let html = '씨앗 크기 점수 <b>' + sc + '</b> <span style="color:var(--ink-3)">(황금각 = 100)</span>' +
+        '<div class="meter"><span style="width:' + clamp(sc, 0, 100) + '%"></span></div>' +
+        '<div style="margin-top:8px">';
+      if (sp && sp.q > 1) html += '바큇살 <b>' + sp.q + '</b>줄 (' + sp.p + '/' + sp.q + '바퀴)';
+      else if (sp) html += '씨앗이 한 줄로 늘어섰어요';
+      else html += '바깥에 보이는 나선 <b>' + fams[0] + '</b>개와 <b>' + fams[1] + '</b>개' +
+        (isFib(fams[0]) && isFib(fams[1]) ? ' <span class="good">피보나치 수</span>' : '');
+      html += '</div>';
+      if (st.spiral) {
+        html += '<div style="margin-top:6px">나선 잇기 k = <b>' + st.spiral + '</b>: n번과 n+' + st.spiral + '번을 이었어요. ' +
+          (isFib(st.spiral) ? '피보나치 수라 매끄러운 나선이 ' + st.spiral + '개 생겨요.' : '피보나치 수가 아니라 선이 엉뚱한 방향으로 뻗어요.') + '</div>';
+      }
+      if (st.picked) {
+        const nb = nearest(P, st.picked, 4).map(([, j]) => j - st.picked);
+        html += '<div style="margin-top:6px">고른 씨앗 <b>' + st.picked + '번</b>의 가까운 이웃: ' +
+          nb.map(d => '<span class="' + (isFib(Math.abs(d)) ? 'good' : '') + '">' + (d > 0 ? '+' : '−') + Math.abs(d) + '</span>').join(', ') + '</div>';
+      } else if (st.pick) {
+        html += '<div style="margin-top:6px;color:var(--ink-3)">그림에서 씨앗 하나를 눌러 보세요.</div>';
+      }
+      readout.innerHTML = html;
+
+      setStatus();
+      draw();
+    }
+
+    // 이벤트
+    slider.addEventListener('input', () => setDeg(parseFloat(slider.value)));
+    $$('.fine-btns [data-d]').forEach(b => b.addEventListener('click', () => {
+      setDeg(Math.round((st.deg + parseFloat(b.dataset.d)) * 100) / 100);
+    }));
+    nSlider.addEventListener('input', () => { st.N = parseInt(nSlider.value, 10); stopAnim(); recompute(); update(); });
+    playBtn.addEventListener('click', () => { if (st.anim) { stopAnim(); update(); } else startAnim(); });
+    bigBtn.addEventListener('click', () => setBig(!st.big));
+    pickBtn.addEventListener('click', () => setPick(!st.pick));
+    cv.addEventListener('pointerdown', e => {
+      if (!st.pick || st.anim) return;
+      const rect = cv.getBoundingClientRect();
+      const w = rect.width, h = rect.height, R = Math.min(w, h) / 2 - 16, s = R / (Math.sqrt(P.N) + 0.9);
+      const px = (e.clientX - rect.left - w / 2) / s, py = (e.clientY - rect.top - h / 2) / s;
+      let best = 0, bd = Infinity;
+      for (let n = 1; n <= P.N; n++) { const d = Math.hypot(P.x[n] - px, P.y[n] - py); if (d < bd) { bd = d; best = n; } }
+      st.picked = bd < 2.5 ? best : 0;
+      update();
+    });
+
+    // 따라 해 보기 단추
+    $$('#try-angle [data-go]').forEach(b => b.addEventListener('click', () => {
+      const g = b.dataset.go;
+      if (g === 'play') { if (!isGold(st.deg)) setDeg(GOLD); startAnim(); }
+      else if (g === 'gold') setDeg(GOLD);
+      else if (g === 'big') setBig(true);
+      else if (g === 'pick') { setPick(true); }
+      else setDeg(parseFloat(g));
+    }));
+
+    recompute(); update();
+
+    function show(deg, spiral) {
+      if (deg != null) setDeg(deg);
+      if (spiral != null) setSpiral(spiral);
+      $('#try-angle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    return { draw, show };
+  })();
+
+  /* ═════════════════ 3 수학 이야기: 그림 ═════════════════ */
+  const Ladder = (function () {
+    const cv = $('#ladder-canvas');
+    const ITEMS = [
+      { f: '1/2', v: 180, q: 2 }, { f: '1/3', v: 120, q: 3 }, { f: '2/5', v: 144, q: 5 }, { f: '3/8', v: 135, q: 8 },
+      { f: '5/13', v: 360 * 5 / 13, q: 13 }, { f: '8/21', v: 360 * 8 / 21, q: 21 }, { f: '13/34', v: 360 * 13 / 34, q: 34 },
+      { f: '황금각', v: GOLD, q: 0 }
+    ];
+    const N = 260;
+    ITEMS.forEach(it => { it.P = place(N, it.v); });
+    let layout = { cols: 4, cw: 0, ch: 0 };
+
+    function draw() {
+      const w0 = cv.clientWidth || 300;
+      const cols = w0 >= 520 ? 4 : 2, rows = ITEMS.length / cols;
+      const cw = w0 / cols, ch = cw + 34;
+      cv.style.height = Math.round(rows * ch) + 'px';
+      const { ctx, w } = fitCanvas(cv);
+      layout = { cols, cw: w / cols, ch };
+      ctx.fillStyle = SCREEN;
+      ctx.fillRect(0, 0, w, rows * ch);
+      ITEMS.forEach((it, i) => {
+        const c = i % cols, r = Math.floor(i / cols);
+        const cx = c * layout.cw + layout.cw / 2, cy = r * ch + layout.cw / 2 + 4;
+        drawSun(ctx, cx, cy, layout.cw / 2 - 10, it.P, { seedR: 0.6 });
+        const gold = it.q === 0;
+        label(ctx, gold ? '황금각 137.5°' : it.f + '바퀴 · ' + (Math.round(it.v * 100) / 100) + '°', cx, r * ch + layout.cw + 12,
+          { size: 12, weight: 700, color: gold ? '#ffd43b' : 'rgba(233,236,245,.85)', align: 'center' });
+        label(ctx, gold ? '줄 없음' : it.q + '줄', cx, r * ch + layout.cw + 28,
+          { size: 12.5, weight: 800, color: gold ? '#8ce99a' : '#74c0fc', align: 'center' });
+      });
+    }
+
+    cv.addEventListener('click', e => {
+      const rect = cv.getBoundingClientRect();
+      const c = Math.floor((e.clientX - rect.left) / (rect.width / layout.cols));
+      const r = Math.floor((e.clientY - rect.top) / layout.ch);
+      const it = ITEMS[r * layout.cols + c];
+      if (it) Sun.show(it.v, 0);
+    });
+    return { draw };
+  })();
+
+  const SqrtFig = (function () {
+    const cv = $('#sqrt-canvas');
+    const N = 300, PL = place(N, GOLD, 'lin'), PS = place(N, GOLD);
+    function draw() {
+      const w0 = cv.clientWidth || 300;
+      cv.style.height = Math.round(w0 / 2 + 30) + 'px';
+      const { ctx, w, h } = fitCanvas(cv);
+      ctx.fillStyle = SCREEN;
+      ctx.fillRect(0, 0, w, h);
+      const R = Math.min(w / 4, (h - 30) / 2) - 10;
+      drawSun(ctx, w / 4, R + 10, R, PL, { seedR: 0.45 });
+      drawSun(ctx, w * 3 / 4, R + 10, R, PS, { seedR: 0.55 });
+      label(ctx, '반지름 ∝ n : 가운데만 빽빽', w / 4, h - 10, { size: 12.5, weight: 700, align: 'center' });
+      label(ctx, '반지름 ∝ √n : 고르게', w * 3 / 4, h - 10, { size: 12.5, weight: 800, color: '#8ce99a', align: 'center' });
+    }
+    return { draw };
+  })();
+
+  $$('#ladder-table tr[data-deg]').forEach(tr => tr.addEventListener('click', () => {
+    const d = tr.dataset.deg;
+    Sun.show(d === 'gold' ? GOLD : parseFloat(d), 0);
+  }));
+  $$('[data-go-spiral]').forEach(b => b.addEventListener('click', () => Sun.show(GOLD, parseInt(b.dataset.goSpiral, 10))));
+
+  /* ═════════════════ 4 해 보기: 저절로 생기는 황금각 ═════════════════ */
+  const Grow = (function () {
+    const cv = $('#grow-canvas'), gcv = $('#grow-graph'), status = $('#grow-status'), readout = $('#grow-readout');
+    const playBtn = $('#grow-play'), resetBtn = $('#grow-reset'), gSlider = $('#grow-g'), gOut = $('#grow-g-out');
+    const modeBtns = $$('#grow-mode [data-gmode]'), speedBtns = $$('#grow-speed [data-gspeed]');
+    const G0 = 1.0, G1 = 0.02, RAMP = 450;   // '해바라기처럼': 싹 450개 동안 G를 1.0 → 0.02로 줄인다
+    const RV = 6;                              // 화면에 보이는 반지름(생장점 반지름의 6배)
+    const MAXK = 1000, M = 720;
+    const CT = new Float64Array(M), ST = new Float64Array(M);
+    for (let m = 0; m < M; m++) { CT[m] = Math.cos(m / M * TAU); ST[m] = Math.sin(m / M * TAU); }
+
+    const gs = { mode: 'ramp', Gfix: 0.4, speed: 8, playing: false, r: [], th: [], sz: [], div: [], ring: null, acc: 0, last: 0 };
+
+    function Gnow() {
+      return gs.mode === 'ramp' ? G0 * Math.pow(G1 / G0, Math.min(1, (gs.r.length - 1) / RAMP)) : gs.Gfix;
+    }
+
+    // 다음 싹이 느낄 '미는 힘'의 합: 지금 싹들이 e^G 배 밀려난 뒤, 반지름 1 원 위 M곳에서
+    function field(g) {
+      const e = new Float64Array(M);
+      for (let i = gs.r.length - 1; i >= 0; i--) {
+        const r = gs.r[i] * g;
+        if (r > 40) break;
+        const x = r * Math.cos(gs.th[i]), y = r * Math.sin(gs.th[i]);
+        for (let m = 0; m < M; m++) {
+          const dx = CT[m] - x, dy = ST[m] - y, d2 = dx * dx + dy * dy;
+          e[m] += 1 / (d2 * Math.sqrt(d2));
+        }
+      }
+      return e;
+    }
+    function energy(t, g) {
+      const c = Math.cos(t), s = Math.sin(t);
+      let e = 0;
+      for (let i = gs.r.length - 1; i >= 0; i--) {
+        const r = gs.r[i] * g;
+        if (r > 40) break;
+        const dx = c - r * Math.cos(gs.th[i]), dy = s - r * Math.sin(gs.th[i]), d2 = dx * dx + dy * dy;
+        e += 1 / (d2 * Math.sqrt(d2));
+      }
+      return e;
+    }
+
+    function addBud() {
+      const G = Gnow(), g = Math.exp(G);
+      const e = field(g);
+      let best = 0;
+      for (let m = 1; m < M; m++) if (e[m] < e[best]) best = m;
+      let a = (best - 1) / M * TAU, b = (best + 1) / M * TAU;
+      for (let it = 0; it < 24; it++) {
+        const c = b - (b - a) / PHI, d = a + (b - a) / PHI;
+        if (energy(c, g) < energy(d, g)) b = d; else a = c;
+      }
+      const t = (a + b) / 2;
+      for (let i = 0; i < gs.r.length; i++) gs.r[i] *= g;
+      let dmin = Infinity;
+      for (let i = gs.r.length - 1; i >= 0; i--) {
+        if (gs.r[i] > 4) break;
+        const d = Math.hypot(Math.cos(t) - gs.r[i] * Math.cos(gs.th[i]), Math.sin(t) - gs.r[i] * Math.sin(gs.th[i]));
+        if (d < dmin) dmin = d;
+      }
+      let dv = (t - gs.th[gs.th.length - 1]) * 180 / Math.PI;
+      dv = ((dv % 360) + 360) % 360;
+      if (dv > 180) dv = 360 - dv;
+      gs.r.push(1); gs.th.push(t); gs.sz.push(Math.min(0.45, 0.5 * dmin)); gs.div.push(dv);
+    }
+
+    function reset() {
+      gs.r = [1]; gs.th = [-Math.PI / 2]; gs.sz = [0.45]; gs.div = []; gs.acc = 0;
+      gs.ring = field(Math.exp(Gnow()));
+    }
+
+    function avgDiv(k) {
+      const d = gs.div.slice(-k);
+      return d.length ? d.reduce((s, x) => s + x, 0) / d.length : 0;
+    }
+
+    // 보이는 나선 수: 반지름이 화면의 55%쯤인 싹의 가장 가까운 두 싹의 번호 차
+    function parastichy() {
+      let ii = -1, bd = Infinity, vis = 0;
+      for (let i = gs.r.length - 1; i >= 0; i--) {
+        if (gs.r[i] > RV) break;
+        vis++;
+        const d = Math.abs(gs.r[i] - RV * 0.55);
+        if (d < bd) { bd = d; ii = i; }
+      }
+      if (vis < 6 || ii < 0) return null;
+      const ds = [];
+      for (let j = gs.r.length - 1; j >= 0; j--) {
+        if (gs.r[j] > RV * 3) break;
+        if (j === ii) continue;
+        ds.push([Math.hypot(gs.r[ii] * Math.cos(gs.th[ii]) - gs.r[j] * Math.cos(gs.th[j]),
+          gs.r[ii] * Math.sin(gs.th[ii]) - gs.r[j] * Math.sin(gs.th[j])), Math.abs(j - ii)]);
+      }
+      ds.sort((p, q) => p[0] - q[0]);
+      const out = [];
+      for (const [, k] of ds) { if (out.indexOf(k) < 0) out.push(k); if (out.length === 2) break; }
+      return out.sort((a, b) => a - b);
+    }
+
+    function draw() {
+      const { ctx, w, h } = fitCanvas(cv);
+      ctx.fillStyle = SCREEN;
+      ctx.fillRect(0, 0, w, h);
+      const cx = w / 2, cy = h / 2, s = (Math.min(w, h) / 2 - 14) / RV;
+
+      // 생장점
+      ctx.fillStyle = 'rgba(140,233,154,.07)';
+      ctx.beginPath(); ctx.arc(cx, cy, s * 0.92, 0, TAU); ctx.fill();
+
+      // 가장자리 띠: 밝을수록 빈자리(다음 싹이 느낄 힘이 작다)
+      if (gs.ring) {
+        let lo = Infinity, hi = -Infinity;
+        const L = new Float64Array(M);
+        for (let m = 0; m < M; m++) { L[m] = Math.log(gs.ring[m]); lo = Math.min(lo, L[m]); hi = Math.max(hi, L[m]); }
+        const span = Math.max(1e-6, hi - lo);
+        ctx.lineWidth = Math.max(5, s * 0.16);
+        for (let m = 0; m < M; m += 4) {
+          const q = 1 - (L[m] - lo) / span;           // 1 = 가장 빈자리
+          const v = Math.pow(q, 3);
+          ctx.strokeStyle = 'rgba(' + Math.round(60 + 195 * v) + ',' + Math.round(70 + 142 * v) + ',' + Math.round(110 - 51 * v) + ',' + (0.35 + 0.6 * v).toFixed(2) + ')';
+          ctx.beginPath(); ctx.arc(cx, cy, s, m / M * TAU - 0.005, (m + 4) / M * TAU + 0.005); ctx.stroke();
+        }
+      }
+
+      // 싹(오래된 것부터 그려 새 싹이 위에 오게)
+      let start = gs.r.length - 1;
+      while (start > 0 && gs.r[start - 1] <= RV * 1.25) start--;
+      for (let i = start; i < gs.r.length; i++) {
+        const r = gs.r[i], x = cx + r * Math.cos(gs.th[i]) * s, y = cy + r * Math.sin(gs.th[i]) * s;
+        const t = clamp(Math.log(r) / Math.log(RV), 0, 1);
+        const col = [Math.round(170 - 90 * t), Math.round(245 - 85 * t), Math.round(170 - 60 * t)];
+        ctx.fillStyle = 'rgb(' + col.join(',') + ')';
+        ctx.beginPath(); ctx.arc(x, y, Math.max(1.5, gs.sz[i] * r * s), 0, TAU); ctx.fill();
+      }
+
+      // 가장 최근 두 싹 사이 각도
+      const n = gs.r.length;
+      if (n >= 2) {
+        const a1 = gs.th[n - 2], a2 = gs.th[n - 1];
+        ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx + Math.cos(a2) * s, cy + Math.sin(a2) * s, gs.sz[n - 1] * s + 4, 0, TAU); ctx.stroke();
+        let d = a2 - a1;
+        d = ((d % TAU) + TAU) % TAU;
+        if (d > Math.PI) d -= TAU;
+        ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, s * 0.55, a1, a1 + d, d < 0); ctx.stroke();
+        ctx.setLineDash([3, 4]);
+        ctx.strokeStyle = 'rgba(255,212,59,.6)'; ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a1) * s * gs.r[n - 2], cy + Math.sin(a1) * s * gs.r[n - 2]);
+        ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a2) * s, cy + Math.sin(a2) * s);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        label(ctx, gs.div[gs.div.length - 1].toFixed(1) + '°', cx, cy + 5,
+          { size: clamp(s * 0.22, 12, 18), weight: 800, color: '#ffd43b', align: 'center', baseline: 'middle' });
+      } else {
+        label(ctx, '생장점', cx, cy, { size: 13, weight: 700, color: 'rgba(233,236,245,.7)', align: 'center', baseline: 'middle' });
+      }
+    }
+
+    function drawGraph() {
+      const { ctx, w, h } = fitCanvas(gcv);
+      ctx.fillStyle = SCREEN;
+      ctx.fillRect(0, 0, w, h);
+      const L = 34, Rm = 8, T = 10, B = 20;
+      const xmax = Math.max(RAMP + 50, gs.div.length);
+      const X = k => L + (w - L - Rm) * k / xmax, Y = v => T + (h - T - B) * (185 - v) / (185 - 85);
+      [[180, '180°', 'rgba(233,236,245,.55)'], [GOLD, '137.5°', '#ffd43b'], [100, '100°', 'rgba(233,236,245,.35)']].forEach(([v, t, c]) => {
+        ctx.strokeStyle = c; ctx.lineWidth = 1;
+        ctx.setLineDash(v === GOLD ? [] : [3, 4]);
+        ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(w - Rm, Y(v)); ctx.stroke();
+        label(ctx, t, L - 4, Y(v), { size: 10, color: c, align: 'right', baseline: 'middle' });
+      });
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#8ce99a';
+      for (let k = 0; k < gs.div.length; k++) {
+        const v = clamp(gs.div[k], 85, 185);
+        ctx.fillRect(X(k) - 1, Y(v) - 1, 2.2, 2.2);
+      }
+      label(ctx, '싹 번호 →', w - Rm, h - 5, { size: 10, color: 'rgba(233,236,245,.5)', align: 'right' });
+    }
+
+    function setStatus() {
+      const n = gs.div.length, a = avgDiv(5);
+      let msg;
+      if (n === 0) msg = '▶ 키우기를 눌러 보세요. 가운데 둥근 곳이 생장점이고, 둘레의 <strong>밝은 곳</strong>이 다음 싹이 생길 가장 빈자리예요.';
+      else if (gs.r.length >= MAXK) msg = '다 자랐어요. \'처음부터\'를 눌러 다시 키워 보세요.';
+      else if (a > 175) msg = '새 싹이 바로 앞 싹의 <strong>반대쪽(180°)</strong>에 번갈아 생겨요.';
+      else if (n > 40 && a >= 135.5 && a <= 141.5) msg = '싹 사이 각도가 <strong>137.5°(황금각) 근처</strong>에 모였어요. 137.5°라는 숫자는 어디에도 넣지 않았어요!';
+      else if (n > 40 && a >= 95 && a <= 106) msg = '137.5°가 아니라 <strong>100°쯤</strong>에 자리 잡았어요. 처음부터 G가 작으면 다른 길로 가기도 해요.';
+      else msg = '각도가 180°에서 갈라지고 있어요. 이제 여러 싹을 한꺼번에 피해야 해요.';
+      status.innerHTML = msg;
+    }
+
+    function updateUI() {
+      const G = Gnow();
+      gOut.textContent = G.toFixed(2);
+      if (gs.mode === 'ramp') gSlider.value = G;
+      gSlider.disabled = gs.mode === 'ramp';
+      modeBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.gmode === gs.mode)));
+      speedBtns.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.gspeed) === gs.speed)));
+      playBtn.textContent = gs.playing ? '■ 멈추기' : '▶ 키우기';
+      const par = parastichy();
+      const n = gs.div.length;
+      readout.innerHTML =
+        '싹 사이 각도 <b>' + (n ? avgDiv(5).toFixed(1) + '°' : '—') + '</b> <span style="color:var(--ink-3)">(최근 5개 평균)</span><br>' +
+        '밀려나는 빠르기 G = <b>' + G.toFixed(2) + '</b>' + (gs.mode === 'ramp' ? ' <span style="color:var(--ink-3)">(점점 작게)</span>' : '') + '<br>' +
+        '보이는 나선 수 ' + (par ? '<b>' + par[0] + '</b>개와 <b>' + par[1] + '</b>개' +
+          (isFib(par[0]) && isFib(par[1]) ? ' <span class="good">피보나치 수</span>' : '') : '—') + '<br>' +
+        '<span style="color:var(--ink-3)">생긴 싹 ' + gs.r.length + '개</span>';
+      setStatus();
+    }
+
+    function render() { draw(); drawGraph(); updateUI(); }
+
+    function loop(ts) {
+      if (!gs.playing) return;
+      const dt = Math.min(0.1, (ts - gs.last) / 1000);
+      gs.last = ts;
+      gs.acc += dt * gs.speed;
+      let added = 0;
+      const t0 = performance.now();
+      while (gs.acc >= 1 && added < 60 && performance.now() - t0 < 14) {
+        addBud(); gs.acc -= 1; added++;
+        if (gs.r.length >= MAXK) { gs.playing = false; break; }
+      }
+      if (added) { gs.ring = field(Math.exp(Gnow())); render(); }
+      if (gs.playing) requestAnimationFrame(loop); else updateUI();
+    }
+
+    function play() {
+      if (gs.playing) return;
+      if (gs.r.length >= MAXK) reset();
+      gs.playing = true; gs.last = performance.now(); gs.acc = 1;
+      updateUI();
+      requestAnimationFrame(loop);
+    }
+    function pause() { gs.playing = false; updateUI(); }
+
+    playBtn.addEventListener('click', () => (gs.playing ? pause() : play()));
+    resetBtn.addEventListener('click', () => { reset(); render(); });
+    modeBtns.forEach(b => b.addEventListener('click', () => {
+      gs.mode = b.dataset.gmode;
+      if (gs.mode === 'fix') gs.Gfix = parseFloat(gSlider.value);
+      reset(); render();
+    }));
+    gSlider.addEventListener('input', () => { gs.Gfix = parseFloat(gSlider.value); updateUI(); });
+    speedBtns.forEach(b => b.addEventListener('click', () => { gs.speed = Number(b.dataset.gspeed); updateUI(); }));
+    $$('#try-grow [data-ggo]').forEach(b => b.addEventListener('click', () => {
+      const v = b.dataset.ggo;
+      if (v === 'start') gs.mode = 'ramp';
+      else { gs.mode = 'fix'; gs.Gfix = parseFloat(v); gSlider.value = v; }
+      reset(); render(); play();
+    }));
+    document.addEventListener('visibilitychange', () => { if (document.hidden && gs.playing) pause(); });
+
+    reset(); render();
+    return { draw: render };
+  })();
+
+  /* ═════════════════ 크기 바뀔 때 다시 그리기 ═════════════════ */
+  let rt = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(rt);
+    rt = setTimeout(() => { Intro.draw(); Sun.draw(); Ladder.draw(); SqrtFig.draw(); Grow.draw(); }, 120);
+  });
+  Intro.draw(); Ladder.draw(); SqrtFig.draw();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { Intro.draw(); Sun.draw(); Ladder.draw(); SqrtFig.draw(); Grow.draw(); });
+})();

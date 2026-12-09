@@ -41,7 +41,7 @@ window.GALLERY = {
       thumb: 'spectrum', page: null },
     { id: '1-3', hall: 1, title: '해바라기 황금각', fields: ['bio'], math: ['무리수', '피보나치 수'],
       line: '씨앗을 137.5°씩 돌려 놓으면 빈틈없이 채워져요. 각도를 조금만 바꾸면 어떻게 될까요?',
-      thumb: 'phyllotaxis', page: null },
+      thumb: 'phyllotaxis', page: 'cards/1-3-sunflower.html', beta: true },
     { id: '1-4', hall: 1, title: '금성의 오각 장미', fields: ['space'], math: ['정수비', '피보나치 수', '대칭'],
       line: '지구와 금성을 잇는 선을 8년 동안 그리면 꽃잎 5장이 피어요. 비밀은 공전 주기의 비, 약 13 : 8이에요.',
       thumb: 'venus', page: null },

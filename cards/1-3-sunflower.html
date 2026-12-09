@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1-3 해바라기 황금각 · 과학 갤러리</title>
+<meta name="description" content="해바라기 씨앗은 왜 137.5°씩 돌아가며 놓일까? 각도를 바꿔 보고, 황금각이 저절로 생기는 모습을 보며 무리수와 피보나치 수를 만나는 전시">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1020'/%3E%3Cpath d='M16 4l7 12-7 12-7-12z' fill='%23ffa94d'/%3E%3Cpath d='M16 4l7 12h-14z' fill='%23ffd8a8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/card.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="../index.html#hall-1">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="#0b1020"/>
+        <path d="M16 4l7 12-7 12-7-12z" fill="#ffa94d"/>
+        <path d="M16 4l7 12h-14z" fill="#ffd8a8"/>
+      </svg>
+      <span>과학 갤러리</span>
+    </a>
+    <nav class="topnav" aria-label="바로 가기">
+      <a href="../index.html#hall-1">← 1관</a>
+      <a href="#math">수학 이야기</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap card-page">
+  <p class="crumb"><a href="../index.html#hall-1">1관 · 유리수와 무리수</a> <span class="card-no">1-3</span></p>
+  <h1 class="card-title">해바라기 황금각</h1>
+  <p class="card-sub">해바라기는 씨앗을 어떻게 이렇게 빈틈없이 담을까요?</p>
+  <div class="card-tags">
+    <span class="field-tag" data-field="bio">생명</span>
+    <span>#무리수</span><span>#피보나치 수</span><span>#황금비</span>
+  </div>
+
+  <nav class="ex-nav" aria-label="전시 안내">
+    <a href="#intro"><b>1</b>들어가며</a>
+    <a href="#try-angle"><b>2</b>해 보기: 각도 바꾸기</a>
+    <a href="#math"><b>3</b>수학 이야기</a>
+    <a href="#try-grow"><b>4</b>해 보기: 저절로 생기는 황금각</a>
+    <a href="#science"><b>5</b>과학 이야기</a>
+    <a href="#questions"><b>6</b>생각해 볼 질문</a>
+  </nav>
+
+  <!-- 1 들어가며 -->
+  <section class="ex-sec" id="intro" aria-labelledby="intro-title">
+    <p class="ex-label">1 · 들어가며</p>
+    <div class="intro-grid">
+      <div class="intro-text">
+        <h2 id="intro-title">씨앗의 나선을 세어 보면</h2>
+        <p>해바라기 가운데에는 씨앗이 빽빽하게 박혀 있어요. 씨앗 하나하나는 작은 꽃 하나가 맺은 열매예요. 가만히 보면 씨앗들이 <strong>서로 반대 방향으로 감기는 두 무리의 나선</strong>을 따라 늘어서 있어요.</p>
+        <p>나선을 세어 보면 34개와 55개, 55개와 89개처럼 <strong>피보나치 수</strong>가 자주 나와요. 피보나치 수는 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89 …처럼 앞의 두 수를 더해 다음 수를 만드는 수열이에요.</p>
+        <p>비밀은 씨앗과 다음 씨앗 사이의 각도, <strong>137.5°</strong>에 있어요. 이 각도는 <strong>황금비</strong>라는 무리수에서 나와요. 그래서 '황금각'이라고 불러요.</p>
+        <div class="key-box">
+          <h3>이 전시에서 알아볼 것</h3>
+          <ol>
+            <li><a href="#try-angle">왜 하필 137.5°일까?</a> 분수와 무리수의 차이</li>
+            <li><a href="#m-fib">왜 나선 수가 피보나치 수일까?</a></li>
+            <li><a href="#try-grow">식물은 각도를 재지 않는데, 어떻게 137.5°를 알까?</a></li>
+          </ol>
+        </div>
+      </div>
+      <figure class="intro-fig">
+        <canvas id="intro-canvas" role="img" aria-label="황금각으로 씨앗 500개를 놓은 해바라기 그림. 단추를 누르면 두 방향의 나선이 색으로 나타나고 번호가 붙는다."></canvas>
+        <div class="fig-btns" role="group" aria-label="나선 보기">
+          <button type="button" class="chip" id="intro-a" aria-pressed="false"><span class="dot" style="background:#74c0fc"></span>파란 나선 세기</button>
+          <button type="button" class="chip" id="intro-b" aria-pressed="false"><span class="dot" style="background:#f783ac"></span>분홍 나선 세기</button>
+        </div>
+        <figcaption id="intro-cap" aria-live="polite">단추를 눌러 나선을 켜 보세요. 바깥 테두리에 나선마다 번호가 붙어요.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 2 해 보기: 각도 바꾸기 -->
+  <section class="ex-sec" id="try-angle" aria-labelledby="try-angle-title">
+    <p class="ex-label">2 · 해 보기</p>
+    <h2 id="try-angle-title">씨앗 사이 각도를 바꿔 보세요</h2>
+    <p class="ex-lead">규칙은 하나예요. 씨앗을 하나 놓을 때마다 <strong>같은 각도만큼 돌리고</strong>, 조금씩 바깥에 놓아요. 그 각도 하나만 바꿔도 무늬가 완전히 달라져요.</p>
+
+    <div class="sim" id="sim-angle">
+      <div class="sim-stage">
+        <canvas id="sun-canvas" role="img" aria-label="정한 각도만큼씩 돌려 놓은 씨앗들. 각도에 따라 바큇살, 나선, 고르게 퍼진 무늬가 나타난다."></canvas>
+        <p class="stage-status" id="sun-status" aria-live="polite"></p>
+      </div>
+
+      <div class="sim-controls">
+        <div class="guide">
+          <h3>따라 해 보기</h3>
+          <ol>
+            <li>씨앗이 하나씩 놓이는 모습을 보세요.
+              <div class="go-row"><button type="button" class="tool-btn" data-go="play">▶ 하나씩 놓기</button></div>
+              <details><summary>무엇이 보이나요?</summary><p>새 씨앗은 앞 씨앗에서 137.5°, 거의 반대쪽으로 돌아간 자리에 놓여요. 이렇게 띄엄띄엄 놓는데도 다 놓고 보면 빈틈없이 고르게 퍼져요.</p></details>
+            </li>
+            <li>각도를 120°로 바꿔 보세요.
+              <div class="go-row"><button type="button" class="tool-btn" data-go="120">120°로</button><button type="button" class="tool-btn" data-go="90">90°로</button></div>
+              <details><summary>무엇이 보이나요?</summary><p>120°는 한 바퀴의 1/3이에요. 세 번 돌면 제자리로 돌아와서, 씨앗이 3줄 바큇살로 겹쳐 쌓이고 줄 사이는 텅 비어요. 90°(1/4바퀴)는 4줄이에요.</p></details>
+            </li>
+            <li>황금각에서 0.1°만 바꿔 보세요.
+              <div class="go-row"><button type="button" class="tool-btn" data-go="137.4">137.4°로</button><button type="button" class="tool-btn" data-go="gold">황금각으로</button><button type="button" class="tool-btn" data-go="137.6">137.6°로</button></div>
+              <details><summary>무엇이 보이나요?</summary><p>가운데는 비슷한데, 바깥으로 갈수록 나선 사이에 빈틈이 생겨요. 아주 작은 차이도 씨앗이 많아지면 쌓이고 쌓여 드러나요.</p></details>
+            </li>
+            <li>'씨앗 크게'를 켜고 여러 각도를 비교해 보세요.
+              <div class="go-row"><button type="button" class="tool-btn" data-go="big">씨앗 크게 켜기</button></div>
+              <details><summary>무엇이 보이나요?</summary><p>씨앗을 서로 겹치지 않을 만큼 가장 크게 키워 그려요. 분수 각도에서는 씨앗이 한 줄에 몰려서 점처럼 작아져요. 황금각에서는 같은 넓이에 씨앗을 가장 크게 담을 수 있어요(점수 100).</p></details>
+            </li>
+            <li>아무 씨앗이나 눌러 가장 가까운 이웃을 찾아보세요.
+              <div class="go-row"><button type="button" class="tool-btn" data-go="pick">이웃 찾기 켜기</button></div>
+              <details><summary>무엇이 보이나요?</summary><p>가장 가까운 이웃은 13번째, 21번째, 34번째 뒤처럼 늘 피보나치 수만큼 떨어진 씨앗이에요. 그래서 나선 수가 피보나치 수가 돼요. 까닭은 <a href="#m-fib">수학 이야기 3</a>에 있어요.</p></details>
+            </li>
+          </ol>
+        </div>
+
+        <div class="ctl">
+          <div class="ctl-row">
+            <label for="sun-angle">씨앗 사이 각도</label>
+            <output class="big-out" id="sun-angle-out" for="sun-angle">137.51°</output>
+          </div>
+          <p class="sub-out" id="sun-turn-out"></p>
+          <input type="range" id="sun-angle" min="0" max="180" step="0.01" value="137.51">
+          <div class="fine-btns" role="group" aria-label="각도 조금씩 바꾸기">
+            <button type="button" data-d="-1">−1°</button>
+            <button type="button" data-d="-0.1">−0.1°</button>
+            <button type="button" data-d="-0.01">−0.01°</button>
+            <button type="button" data-d="0.01">+0.01°</button>
+            <button type="button" data-d="0.1">+0.1°</button>
+            <button type="button" data-d="1">+1°</button>
+          </div>
+          <div class="presets" id="sun-presets" aria-label="각도 바로 고르기"></div>
+        </div>
+
+        <div class="ctl">
+          <div class="ctl-row">
+            <label for="sun-n">씨앗 수</label>
+            <output class="mid-out" id="sun-n-out" for="sun-n">500</output>
+          </div>
+          <input type="range" id="sun-n" min="20" max="1500" step="10" value="500">
+          <div class="row-btns">
+            <button type="button" class="tool-btn" id="sun-play">▶ 하나씩 놓기</button>
+          </div>
+        </div>
+
+        <div class="ctl">
+          <h3>보기</h3>
+          <div class="tool-list">
+            <button type="button" class="tool-btn" id="sun-big" aria-pressed="false">● 씨앗 크게(겹치지 않을 만큼)</button>
+            <button type="button" class="tool-btn" id="sun-pick" aria-pressed="false">☝ 이웃 찾기(씨앗을 눌러요)</button>
+          </div>
+          <p class="note" style="margin-top:12px">나선 잇기: n번 씨앗과 n+k번 씨앗을 선으로 이어요.</p>
+          <div class="presets" id="sun-spiral" aria-label="나선 잇기"></div>
+          <div class="readout" id="sun-readout"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 수학 이야기 -->
+  <section class="ex-sec" id="math" aria-labelledby="math-title">
+    <p class="ex-label">3 · 수학 이야기</p>
+    <h2 id="math-title">137.5°에 숨은 수학</h2>
+    <p class="ex-lead">과학관에서 "황금비라서 그래요"라는 말만 듣고 지나치기 쉬운 곳이에요. 왜 황금비여야 하는지, 왜 피보나치 수가 나오는지 그림으로 하나씩 풀어 볼게요. 어려운 식은 '더 깊이'에 접어 두었어요.</p>
+
+    <div class="math-grid">
+      <article class="math-card" id="m-turn">
+        <p class="mc-no">수학 1</p>
+        <h3>각도를 '한 바퀴의 몇 분의 몇'으로 보기</h3>
+        <p class="mc-key">각도가 한 바퀴의 분수 p/q이면, q번째마다 같은 방향으로 돌아와 씨앗이 q줄 바큇살로 늘어서요.</p>
+        <canvas class="mc-fig is-click" id="ladder-canvas" role="img" aria-label="각도를 1/2, 1/3, 2/5, 3/8, 5/13, 8/21, 13/34바퀴로 한 작은 해바라기 7개와 황금각 해바라기. 줄 수가 2, 3, 5, 8, 13, 21, 34로 늘다가 황금각에서는 줄이 없다."></canvas>
+        <p class="mc-cap">그림을 누르면 그 각도로 '해 보기'가 바뀌어요.</p>
+        <p>90°는 1/4바퀴예요. 네 번 돌면 딱 제자리라서 5번째 씨앗은 1번째 씨앗과 같은 방향에 놓여요. 그래서 4줄이 생겨요. 144°는 2/5바퀴라서 다섯 번 돌면 두 바퀴를 돌고 제자리예요. 그래서 5줄이에요.</p>
+        <p>분모 q가 클수록 줄이 많아지고 빈틈이 좁아져요. 하지만 분수인 한, 씨앗이 많아지면 결국 줄과 빈틈이 생겨요. <strong>무리수 바퀴</strong>만이 같은 방향으로 영원히 돌아오지 않아요.</p>
+      </article>
+
+      <article class="math-card" id="m-gold">
+        <p class="mc-no">수학 2</p>
+        <h3>황금비: 분수로 흉내 내기 가장 어려운 수</h3>
+        <p class="mc-key">137.5°는 한 바퀴의 0.381966…배예요. 이 수는 분수로 가까이 흉내 내기가 가장 어려운 무리수예요.</p>
+        <p>무리수라고 다 좋은 것은 아니에요. 분수에 아주 가까운 무리수는 씨앗이 아주 많아질 때까지 분수처럼 굴어요. 예를 들어 120°보다 아주 조금 큰 무리수 각도는 1/3바퀴와 거의 같아서, 한동안 3줄 바큇살처럼 보여요.</p>
+        <p>0.381966…에 점점 가까워지는 분수를 차례로 찾으면 아래와 같아요. 분자와 분모가 모두 <strong>피보나치 수</strong>예요. 이 분수들은 아주 천천히 다가가서, 분수 흉내가 좀처럼 들어맞지 않아요.</p>
+        <table class="math-table" id="ladder-table">
+          <thead><tr><th>분수(바퀴)</th><th class="num">각도</th><th class="num">바큇살</th></tr></thead>
+          <tbody>
+            <tr class="is-click" data-deg="180"><td>1/2</td><td class="num">180°</td><td class="num">2줄</td></tr>
+            <tr class="is-click" data-deg="120"><td>1/3</td><td class="num">120°</td><td class="num">3줄</td></tr>
+            <tr class="is-click" data-deg="144"><td>2/5</td><td class="num">144°</td><td class="num">5줄</td></tr>
+            <tr class="is-click" data-deg="135"><td>3/8</td><td class="num">135°</td><td class="num">8줄</td></tr>
+            <tr class="is-click" data-deg="138.4615"><td>5/13</td><td class="num">138.46°</td><td class="num">13줄</td></tr>
+            <tr class="is-click" data-deg="137.1429"><td>8/21</td><td class="num">137.14°</td><td class="num">21줄</td></tr>
+            <tr class="is-click" data-deg="137.6471"><td>13/34</td><td class="num">137.65°</td><td class="num">34줄</td></tr>
+            <tr class="is-click" data-deg="137.4545"><td>21/55</td><td class="num">137.45°</td><td class="num">55줄</td></tr>
+            <tr class="is-click" data-deg="gold"><td>황금각</td><td class="num">137.508°</td><td class="num fib">줄 없음</td></tr>
+          </tbody>
+        </table>
+        <details class="deeper">
+          <summary>더 깊이 <small>황금비와 연분수</small></summary>
+          <div>
+            <p>황금비는 <span class="formula">φ = (1+√5)/2 = 1.6180…</span>이에요. 황금각은 <span class="formula">360° × (1 − 1/φ) = 360°/φ² = 137.5077…°</span>예요. 360°에서 황금각을 뺀 222.5°도 방향만 반대일 뿐 같은 무늬를 만들어요.</p>
+            <p>어떤 수를 '정수 + 1/(정수 + 1/(정수 + …))' 꼴로 끝없이 풀어 쓴 것을 <strong>연분수</strong>라고 해요. 중간에 큰 정수가 나오면 거기서 끊은 분수가 아주 정확해요. 원주율은 3 + 1/(7 + 1/(15 + …))라서 22/7, 355/113이 매우 정확하지요.</p>
+            <p>0.381966…은 1/(2 + 1/(1 + 1/(1 + …)))로, 뒤에 1만 끝없이 나와요. 1은 가장 작은 정수라서, 어디서 끊어도 흉내가 가장 엉성해요. 그래서 황금비를 '가장 무리스러운 수'라고도 해요. 끊은 분수(1/2, 1/3, 2/5, 3/8 …)가 위 표의 분수예요.</p>
+            <p>뒤쪽이 모두 1로 끝나는 다른 수도 씨앗을 거의 똑같이 잘 채워요. 예를 들어 99.5° = 360°/(3 + 1/φ)에서는 이웃 번호가 3, 4, 7, 11, 18, 29, 47, 76인 '루카스 수'가 나와요. 실제로 나선 수가 47이나 76인 해바라기도 드물게 있어요. 하지만 대부분의 식물은 137.5°를 써요. 그 까닭의 실마리는 <a href="#try-grow">해 보기 둘째</a>에 있어요.</p>
+          </div>
+        </details>
+      </article>
+
+      <article class="math-card" id="m-fib">
+        <p class="mc-no">수학 3</p>
+        <h3>나선 수가 피보나치 수인 까닭</h3>
+        <p class="mc-key">가장 가까운 이웃은 '거의 꼭 몇 바퀴'를 돌아온 씨앗이에요. 그 번호가 바로 피보나치 수예요.</p>
+        <p>21번째 뒤 씨앗까지는 137.5°를 21번 돌아요. 2887.7°, 곧 <strong>8바퀴하고 7.7°</strong>만 더 돈 자리예요. 방향이 거의 같아서 바로 옆에 놓여요. 34번째 뒤 씨앗은 13바퀴에서 4.7° 모자란 자리예요.</p>
+        <table class="math-table">
+          <thead><tr><th>몇 번째 뒤</th><th class="num">돈 각도</th><th class="num">가장 가까운 바퀴와 차이</th></tr></thead>
+          <tbody>
+            <tr><td class="fib">8</td><td class="num">1100.1°</td><td class="num">3바퀴 + 20.1°</td></tr>
+            <tr><td class="fib">13</td><td class="num">1787.6°</td><td class="num">5바퀴 − 12.4°</td></tr>
+            <tr><td class="bad">20</td><td class="num">2750.2°</td><td class="num bad">8바퀴 − 129.8°</td></tr>
+            <tr><td class="fib">21</td><td class="num">2887.7°</td><td class="num">8바퀴 + 7.7°</td></tr>
+            <tr><td class="fib">34</td><td class="num">4675.3°</td><td class="num">13바퀴 − 4.7°</td></tr>
+            <tr><td class="fib">55</td><td class="num">7562.9°</td><td class="num">21바퀴 + 2.9°</td></tr>
+            <tr><td class="fib">89</td><td class="num">12238.2°</td><td class="num">34바퀴 − 1.8°</td></tr>
+          </tbody>
+        </table>
+        <p>피보나치 수만큼 건너뛰면 방향 차이가 점점 작아져요. 그 사이의 수(예: 20)는 엉뚱한 방향으로 가요. 씨앗 n, n+21, n+42 …를 이으면 나선 하나가 되고, 이런 나선이 21개 생겨요.</p>
+        <p>바깥으로 갈수록 둘레가 길어져서, 같은 각도 차이도 실제 거리로는 커져요. 그래서 각도 차이가 더 작은, 더 큰 피보나치 수만큼 떨어진 씨앗이 가장 가까운 이웃이 돼요. 그래서 씨앗이 많은 큰 해바라기일수록 나선 수가 커요. 이 표의 '몇 바퀴'도 피보나치 수라는 것을 찾았나요?</p>
+        <div class="row-btns"><button type="button" class="tool-btn" data-go-spiral="21">'해 보기'에서 21개 나선 잇기</button><button type="button" class="tool-btn" data-go-spiral="20">20으로 이어 보기</button></div>
+      </article>
+
+      <article class="math-card" id="m-sqrt">
+        <p class="mc-no">수학 4</p>
+        <h3>반지름은 √n: 고르게 채우는 법</h3>
+        <p class="mc-key">n번째 씨앗을 가운데에서 √n만큼 떨어진 곳에 놓으면, 가운데나 가장자리나 빽빽한 정도가 같아요.</p>
+        <canvas class="mc-fig" id="sqrt-canvas" role="img" aria-label="왼쪽은 반지름을 n에 비례하게 해서 가운데만 빽빽하고 바깥은 성긴 그림, 오른쪽은 반지름을 √n에 비례하게 해서 고르게 채운 그림."></canvas>
+        <p>원의 넓이는 반지름의 제곱에 비례해요. 반지름이 2배면 넓이는 4배예요. 씨앗 n개를 담으려면 넓이가 n에 비례해야 하니, 반지름은 <strong>√n</strong>에 비례해야 해요. 반지름을 n에 비례하게 하면(왼쪽) 바깥으로 갈수록 씨앗 사이가 벌어져요.</p>
+        <p>이 방법은 1979년 보겔(H. Vogel)이 '해바라기 머리를 만드는 더 나은 방법'이라는 논문에서 내놓아서 '보겔 모형'이라고 불러요. 각도는 황금각, 반지름은 √n. 규칙 두 개로 해바라기 그림이 그려져요.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- 4 해 보기: 저절로 생기는 황금각 -->
+  <section class="ex-sec" id="try-grow" aria-labelledby="try-grow-title">
+    <p class="ex-label">4 · 해 보기</p>
+    <h2 id="try-grow-title">식물은 어떻게 137.5°를 알까요?</h2>
+    <p class="ex-lead">식물은 각도를 재지 않아요. 새 싹은 줄기 끝 <strong>생장점</strong> 가장자리에서, <strong>앞서 생긴 싹들과 가장 먼 빈자리</strong>에 생겨요. 앞선 싹들은 자라면서 바깥으로 밀려나요. 이 두 규칙만 넣은 모형이에요. 137.5°라는 숫자는 어디에도 넣지 않았어요.</p>
+
+    <div class="sim" id="sim-grow">
+      <div class="sim-stage">
+        <canvas id="grow-canvas" role="img" aria-label="줄기 끝을 위에서 내려다본 모형. 가운데 생장점 가장자리에 새 싹이 하나씩 생기고, 앞선 싹들은 바깥으로 밀려나며 나선 무늬를 만든다."></canvas>
+        <p class="stage-status" id="grow-status" aria-live="polite"></p>
+      </div>
+
+      <div class="sim-controls">
+        <div class="guide">
+          <h3>따라 해 보기</h3>
+          <ol>
+            <li>▶ 키우기를 누르고 처음 싹들을 보세요.
+              <div class="go-row"><button type="button" class="tool-btn" data-ggo="start">▶ 처음부터 키우기</button></div>
+              <details><summary>무엇이 보이나요?</summary><p>처음에는 새 싹이 바로 앞 싹의 반대쪽(180°)에 번갈아 생겨요. 앞선 싹이 빨리 멀어져서, 바로 앞 싹 하나만 피하면 되거든요. 생장점 둘레의 밝은 띠가 '가장 빈자리'예요.</p></details>
+            </li>
+            <li>계속 키우며 아래 그래프를 보세요.
+              <details><summary>무엇이 보이나요?</summary><p>생장점이 커지면(밀려나는 빠르기 G가 작아지면) 가까이 남은 싹이 많아져서 여러 싹을 한꺼번에 피해야 해요. 그러면 각도가 180°에서 갈라져 <strong>137.5° 근처로 모여요</strong>. 아무도 이 각도를 알려 주지 않았어요.</p></details>
+            </li>
+            <li>'보이는 나선 수'를 보세요.
+              <details><summary>무엇이 보이나요?</summary><p>1, 2, 3, 5, 8, 13 …으로 늘어나요. 피보나치 수도 저절로 나와요.</p></details>
+            </li>
+            <li>G를 하나로 정해 두고 처음부터 키워 보세요.
+              <div class="go-row"><button type="button" class="tool-btn" data-ggo="1.0">G = 1.0</button><button type="button" class="tool-btn" data-ggo="0.4">G = 0.4</button><button type="button" class="tool-btn" data-ggo="0.2">G = 0.2</button></div>
+              <details><summary>무엇이 보이나요?</summary><p>G = 1.0이면 계속 180°예요. 0.4에서는 137°쯤이 돼요. 그런데 처음부터 0.2로 두면 137.5°가 아니라 100°쯤에 자리 잡아요. 이때 나선 수는 3개와 4개로, 피보나치 수가 아닌 '루카스 수'(1, 3, 4, 7, 11, 18 …)예요. 같은 규칙이라도 어떤 길을 거쳐 왔는지에 따라 다른 무늬가 될 수 있어요.</p></details>
+            </li>
+          </ol>
+        </div>
+
+        <div class="ctl">
+          <div class="row-btns" style="margin-top:0">
+            <button type="button" class="tool-btn" id="grow-play">▶ 키우기</button>
+            <button type="button" class="tool-btn" id="grow-reset">처음부터</button>
+          </div>
+          <div class="seg" id="grow-mode" role="group" aria-label="자라는 방식" style="margin-top:10px">
+            <button type="button" data-gmode="ramp" aria-pressed="true">해바라기처럼(G가 점점 작게)</button>
+            <button type="button" data-gmode="fix" aria-pressed="false">G 정해 두기</button>
+          </div>
+          <div class="ctl-row" style="margin-top:12px">
+            <label for="grow-g">밀려나는 빠르기 G</label>
+            <output class="mid-out" id="grow-g-out" for="grow-g">1.00</output>
+          </div>
+          <input type="range" id="grow-g" min="0.02" max="1.2" step="0.01" value="1.0" disabled>
+          <div class="ticks" aria-hidden="true"><span>느림 0.02</span><span>빠름 1.2</span></div>
+          <p class="note">새 싹이 하나 생기는 동안 앞선 싹들이 바깥으로 밀려나는 정도예요. 생장점이 클수록 작아요.</p>
+          <div class="seg" id="grow-speed" role="group" aria-label="키우는 빠르기" style="margin-top:10px">
+            <button type="button" data-gspeed="2" aria-pressed="false">천천히</button>
+            <button type="button" data-gspeed="8" aria-pressed="true">보통</button>
+            <button type="button" data-gspeed="30" aria-pressed="false">빠르게</button>
+          </div>
+        </div>
+
+        <div class="ctl">
+          <h3>재 보기</h3>
+          <div class="readout" id="grow-readout" style="margin-top:0"></div>
+          <canvas id="grow-graph" role="img" aria-label="싹 번호에 따라 싹 사이 각도가 어떻게 바뀌는지 나타낸 그래프. 180°와 137.5°에 기준선이 있다."></canvas>
+        </div>
+      </div>
+    </div>
+    <p class="note" style="max-width:52em">이 모형은 물리학자 두아디와 쿠데르의 생각(1992)을 따라 단순하게 만든 것이에요. 새 싹은 앞선 싹들이 미는 힘(거리의 세제곱에 반비례)의 합이 가장 작은 자리에 생기고, 싹 하나가 생길 때마다 모든 싹이 바깥으로 e<sup>G</sup>배만큼 밀려나요.</p>
+  </section>
+
+  <!-- 5 과학 이야기 -->
+  <section class="ex-sec" id="science" aria-labelledby="science-title">
+    <p class="ex-label">5 · 과학 이야기</p>
+    <h2 id="science-title">해바라기와 과학자들</h2>
+    <div class="story-grid">
+      <article class="story">
+        <span class="st-tag" data-field="chem">화학 · 생명</span>
+        <h3>자리를 정하는 것은 식물 호르몬, 옥신</h3>
+        <p>잎과 꽃은 줄기 끝 생장점에서 생겨요. 새 싹이 생기라는 신호는 식물 호르몬 <strong>옥신</strong>이에요. 식물 속 대표적인 옥신은 인돌-3-아세트산이라는 작은 유기 분자예요.</p>
+        <p>2003년 라인하르트 연구팀은 이미 생긴 싹이 옥신을 빨아들인다는 것을 밝혔어요. 그래서 옥신은 앞선 싹들에서 어느 거리 이상 떨어진 곳에만 쌓이고, 바로 그 자리에 새 싹이 생겨요.</p>
+        <p>'해 보기 둘째'의 <strong>가장 빈자리 규칙</strong>이 식물 속에서는 화학 물질의 이동으로 일어나는 셈이에요. 새 싹이 앞선 싹들과 떨어진 곳에 생긴다는 것은 1868년 식물학자 호프마이스터가 처음 적었어요.</p>
+      </article>
+      <article class="story">
+        <span class="st-tag" data-field="phys">물리</span>
+        <h3>자석 물방울로 만든 해바라기</h3>
+        <p>1992년 프랑스의 물리학자 두아디와 쿠데르는 실리콘 기름을 담은 접시 가운데에 <strong>자성 유체</strong>(자석에 끌리는 액체) 방울을 일정한 간격으로 떨어뜨렸어요.</p>
+        <p>자기장 속에서 방울들은 작은 자석이 되어 서로 밀어내며 바깥으로 밀려났어요. 방울을 떨어뜨리는 간격만 바꿨는데, 식물과 똑같은 <strong>피보나치 나선</strong>이 생겼어요.</p>
+        <p>그들은 이렇게 설명했어요. 이 무늬는 분수처럼 되풀이되는 배열을 피하려는 경향 때문에 황금비로 다가간다. 살아 있지 않은 물방울에서도 같은 수학이 나타난 거예요.</p>
+      </article>
+      <article class="story">
+        <span class="st-tag" data-field="bio">생명 · 수학</span>
+        <h3>튜링의 해바라기: 피보나치가 아닌 꽃도 있다</h3>
+        <p>컴퓨터의 아버지로 불리는 앨런 튜링은 1952년 논문 '형태 발생의 화학적 기초'에서, 화학 물질의 반응과 퍼짐이 생물의 무늬를 만든다는 생각을 내놓았어요. 그는 해바라기의 피보나치 수도 연구했지만, 이 연구는 그가 죽은 뒤에야 발표되었어요.</p>
+        <p>튜링 탄생 100주년인 2012년, 영국 맨체스터 과학산업박물관이 시민들과 함께 해바라기를 길러 나선을 셌어요. 657송이에서 믿을 만한 나선 수 768개를 얻었는데, <strong>565개(약 74%)가 피보나치 수</strong>였어요. 67개는 피보나치 수의 두 배처럼 피보나치와 관련된 규칙을 따랐어요.</p>
+        <p>나머지는 피보나치와 맞지 않았어요. 피보나치 수보다 1 작은 수(예: 54)가 1 큰 수보다 더 자주 나왔어요. 자연은 공식처럼 완벽하지 않고, 그 어긋남도 무늬가 생기는 방법을 알려 주는 단서예요.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- 6 질문 -->
+  <section class="ex-sec ex-questions" id="questions" aria-labelledby="questions-title">
+    <p class="ex-label">6 · 생각해 볼 질문</p>
+    <h2 id="questions-title">더 생각해 볼까요?</h2>
+    <ol>
+      <li>솔방울, 파인애플, 선인장, 꽃양배추를 찾아 나선을 세어 보세요. 두 방향의 나선 수는 어떤 짝인가요?</li>
+      <li>'해 보기'에서 각도를 149.12°(한 바퀴의 √2−1배)로 해 보세요. 이것도 무리수인데, 황금각과 비교하면 씨앗 크기 점수가 어떤가요? 99.50°는 어떤가요?</li>
+      <li>'해 보기 둘째'에서 처음부터 G를 0.2로 두면 100°쯤이 나와요. 실제 식물에서 137.5°가 훨씬 흔한 까닭은 무엇일까요? 어린 싹(G가 큰 때)부터 자라는 식물의 성장 과정과 이어 생각해 보세요.</li>
+    </ol>
+  </section>
+
+  <!-- 7 같은 수학, 다른 전시 -->
+  <section class="ex-sec" id="related" aria-labelledby="related-title">
+    <p class="ex-label">7 · 같은 수학, 다른 전시</p>
+    <h2 id="related-title">황금비와 피보나치 수가 또 나오는 곳</h2>
+    <div class="related">
+      <a href="1-1-quasicrystal.html">
+        <p class="r-no">1-1 · 화학</p>
+        <h3>준결정</h3>
+        <p>기울기가 1/2 → 2/3 → 3/5 → 5/8처럼 피보나치 분수면 원자 줄이 되풀이되고, 황금비가 되면 되풀이가 멈춰요. 이 전시의 '분수 사다리'와 똑같은 수학이에요.</p>
+      </a>
+      <div>
+        <p class="r-no">1-4 · 천체 <em>준비 중</em></p>
+        <h3>금성의 오각 장미</h3>
+        <p>지구와 금성의 공전 주기 비가 약 13 : 8이에요. 두 피보나치 수의 비가 하늘에 꽃잎 5장을 그려요.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 출처 -->
+  <section class="ex-sec" id="sources" aria-labelledby="sources-title">
+    <p class="ex-label">8 · 출처</p>
+    <h2 id="sources-title" style="font-size:1.25rem">이 전시를 만들며 확인한 자료</h2>
+    <ul class="sources">
+      <li>Vogel, H. (1979). A better way to construct the sunflower head. <em>Mathematical Biosciences</em> 44, 179–189.</li>
+      <li>Douady, S. &amp; Couder, Y. (1992). Phyllotaxis as a physical self-organized growth process. <em>Physical Review Letters</em> 68, 2098–2101.</li>
+      <li>Reinhardt, D. 외 (2003). Regulation of phyllotaxis by polar auxin transport. <em>Nature</em> 426, 255–260.</li>
+      <li>Swinton, J., Ochu, E. &amp; MSI Turing's Sunflower Consortium (2016). Novel Fibonacci and non-Fibonacci structure in the sunflower. <em>Royal Society Open Science</em> 3, 160091.</li>
+      <li>Godin, C., Golé, C. &amp; Douady, S. (2020). Phyllotaxis as geometric canalization during plant development. <em>Development</em> 147, dev165878.</li>
+      <li>계산으로 확인: 표의 각도와 바퀴 수, 씨앗 크기 점수, 가장 가까운 이웃의 번호, '해 보기 둘째' 모형의 결과는 이 전시를 만들며 직접 계산했어요.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <p>과학 갤러리 · 1관 유리수와 무리수 · 1-3 해바라기 황금각</p>
+    <p>모든 그림은 브라우저에서 직접 계산해 그려요.</p>
+  </div>
+</footer>
+
+<script src="1-3-sunflower.js"></script>
+</body>
+</html>

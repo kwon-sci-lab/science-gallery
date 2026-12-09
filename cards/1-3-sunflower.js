@@ -225,7 +225,7 @@
     ];
     const SPIRALS = [0, 8, 13, 20, 21, 34, 55, 89];
 
-    const st = { deg: GOLD, N: 500, big: false, pick: false, picked: 0, spiral: 0, anim: null, speed: 1 };
+    const st = { deg: GOLD, N: 5000, big: false, pick: false, picked: 0, spiral: 0, anim: null, speed: 1 };
     let P = null, gap = 0, goldGap = 0, goldN = 0, fams = [], sp = null;
 
     PRESETS.forEach(p => {
@@ -262,7 +262,7 @@
     function score() { return goldGap > 0 ? Math.round(100 * gap / goldGap) : 0; }
 
     /* 하나씩 놓기(2026-12-09 선생님: 너무 빠르고, 멈춰서 볼 시간이 필요하다)
-       지금 각도 그대로 놓는다. '보통'은 처음 10개를 1초에 1.5개쯤(약 7초), 그다음은 점점 빠르게(500개에 약 18초).
+       지금 각도 그대로 놓는다. '보통'은 처음 10개를 1초에 1.5개쯤(약 7초), 그다음은 점점 빠르게(500개에 약 18초, 5000개에 약 19초).
        (같은 날 선생님: 1분은 너무 느리다 → 1.5배 빠르게 시작하고 더 빨리 가속)
        ⏸로 멈추고, ◀ 하나 / 하나 ▶로 한 개씩 넘겨 볼 수 있다 */
     const RAMP_C = 10;

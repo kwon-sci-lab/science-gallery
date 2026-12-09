@@ -592,16 +592,17 @@
     const backBtn = $('#grow-back'), fwdBtn = $('#grow-fwd'), gPresets = $$('#grow-presets [data-gset]');
     const modeBtns = $$('#grow-mode [data-gmode]'), speedBtns = $$('#grow-speed [data-gspeed]');
     const RAMP_N = 15;   // '보통'은 처음 15개를 1초에 1.5개, 그다음은 싹 수에 비례해 점점 빠르게
-    const G0 = 1.0, G1 = 0.02, RAMP = 450;   // '해바라기처럼': 싹 450개 동안 G를 1.0 → 0.02로 줄인다
+    const RAMP0 = { G0: 1.0, G1: 0.02, N: 450 };   // '해바라기처럼': 싹 450개 동안 G를 1.0 → 0.02로 줄인다(만든 사람이 정한 값, 실측 아님)
     const RV = 6;                              // 화면에 보이는 반지름(생장점 반지름의 6배)
     const MAXK = 1000, M = 720;
     const CT = new Float64Array(M), ST = new Float64Array(M);
     for (let m = 0; m < M; m++) { CT[m] = Math.cos(m / M * TAU); ST[m] = Math.sin(m / M * TAU); }
 
-    const gs = { mode: 'ramp', Gfix: 0.4, speed: 1.5, playing: false, r: [], th: [], sz: [], div: [], gg: [], ring: null, acc: 0, last: 0 };
+    const gs = { mode: 'ramp', ramp: Object.assign({}, RAMP0), Gfix: 0.4, speed: 1.5, playing: false, r: [], th: [], sz: [], div: [], gg: [], ring: null, acc: 0, last: 0 };
 
     function Gnow() {
-      return gs.mode === 'ramp' ? G0 * Math.pow(G1 / G0, Math.min(1, (gs.r.length - 1) / RAMP)) : gs.Gfix;
+      const R = gs.ramp;
+      return gs.mode === 'ramp' ? R.G0 * Math.pow(R.G1 / R.G0, Math.min(1, (gs.r.length - 1) / R.N)) : gs.Gfix;
     }
 
     // 다음 싹이 느낄 '미는 힘'의 합: 지금 싹들이 e^G 배 밀려난 뒤, 반지름 1 원 위 M곳에서
@@ -667,6 +668,10 @@
       gs.ring = field(Math.exp(Gnow()));
     }
 
+    function spread(k) {
+      const d = gs.div.slice(-k);
+      return d.length ? Math.max(...d) - Math.min(...d) : 0;
+    }
     function avgDiv(k) {
       const d = gs.div.slice(-k);
       return d.length ? d.reduce((s, x) => s + x, 0) / d.length : 0;
@@ -763,7 +768,7 @@
       ctx.fillStyle = SCREEN;
       ctx.fillRect(0, 0, w, h);
       const L = 34, Rm = 8, T = 10, B = 20;
-      const xmax = Math.max(RAMP + 50, gs.div.length);
+      const xmax = Math.max(RAMP0.N + 50, gs.div.length);
       const X = k => L + (w - L - Rm) * k / xmax, Y = v => T + (h - T - B) * (185 - v) / (185 - 85);
       [[180, '180°', 'rgba(233,236,245,.55)'], [GOLD, '137.5°', '#ffd43b'], [100, '100°', 'rgba(233,236,245,.35)']].forEach(([v, t, c]) => {
         ctx.strokeStyle = c; ctx.lineWidth = 1;
@@ -784,11 +789,13 @@
       const n = gs.div.length, a = avgDiv(5);
       let msg;
       if (n === 0) msg = '▶ 키우기를 눌러 보세요. 가운데 둥근 곳이 생장점이고, 둘레의 <strong>밝은 곳</strong>이 다음 싹이 생길 가장 빈자리예요.';
-      else if (gs.r.length >= MAXK) msg = '다 자랐어요. \'처음부터\'를 눌러 다시 키워 보세요.';
+      else if (gs.r.length >= MAXK) msg = '다 자랐어요. <b>⏮ 처음</b>을 눌러 다시 키워 보세요.';
       else if (a > 175) msg = '새 싹이 바로 앞 싹의 <strong>반대쪽(180°)</strong>에 번갈아 생겨요.';
+      else if (n > 40 && spread(10) > 8) msg = '각도가 한 값에 <strong>자리 잡지 못하고 흔들려요</strong>. 처음부터 G가 아주 작거나 G가 갑자기 바뀌면 이렇게 되기도 해요(이 모형의 계산).';
       else if (n > 40 && a >= 135.5 && a <= 141.5) msg = '싹 사이 각도가 <strong>137.5°(황금각) 근처</strong>에 모였어요. 137.5°라는 숫자는 어디에도 넣지 않았어요!';
       else if (n > 40 && a >= 95 && a <= 106) msg = '137.5°가 아니라 <strong>100°쯤</strong>에 자리 잡았어요. 처음부터 G가 작으면 다른 길로 가기도 해요.';
-      else msg = '각도가 180°에서 갈라지고 있어요. 이제 여러 싹을 한꺼번에 피해야 해요.';
+      else if (n > 40) msg = '싹 사이 각도가 <strong>' + a.toFixed(1) + '°쯤</strong>에 있어요.';
+      else msg = '각도가 아직 자리를 잡는 중이에요. 새 싹이 앞선 여러 싹을 한꺼번에 피해야 해요.';
       if (!gs.playing && n > 0 && gs.r.length < MAXK) msg = '<strong>잠깐 멈췄어요.</strong> ' + msg;
       status.innerHTML = msg;
     }
@@ -807,7 +814,8 @@
       const n = gs.div.length;
       readout.innerHTML =
         '싹 사이 각도 <b>' + (n ? avgDiv(5).toFixed(1) + '°' : '—') + '</b> <span style="color:var(--ink-3)">(최근 5개 평균)</span><br>' +
-        '밀려나는 빠르기 G = <b>' + G.toFixed(2) + '</b>' + (gs.mode === 'ramp' ? ' <span style="color:var(--ink-3)">(점점 작게)</span>' : '') + '<br>' +
+        '밀려나는 정도 G = <b>' + G.toFixed(2) + '</b> <span style="color:var(--ink-3)">(싹 하나마다 ' + Math.exp(G).toFixed(2) + '배' +
+          (gs.mode === 'ramp' ? ' · 점점 작게: ' + gs.ramp.G0 + ' → ' + gs.ramp.G1 + ', 싹 ' + gs.ramp.N + '개 동안' : '') + ')</span><br>' +
         '보이는 나선 수 ' + (par ? '<b>' + par[0] + '</b>개와 <b>' + par[1] + '</b>개' +
           (isFib(par[0]) && isFib(par[1]) ? ' <span class="good">피보나치 수</span>' : '') : '—') + '<br>' +
         '<span style="color:var(--ink-3)">생긴 싹 ' + gs.r.length + '개</span>';
@@ -858,8 +866,18 @@
     backBtn.addEventListener('click', () => step(-1));
     fwdBtn.addEventListener('click', () => step(1));
     gPresets.forEach(b => b.addEventListener('click', () => setG(parseFloat(b.dataset.gset))));
+    // '모형 읽기 3' 표의 줄: 그 조건으로 처음부터 키운다
+    $$('[data-gscn]').forEach(tr => tr.addEventListener('click', () => {
+      const p = tr.dataset.gscn.split(',');
+      if (p[0] === 'ramp') { gs.mode = 'ramp'; gs.ramp = { G0: parseFloat(p[1]), G1: parseFloat(p[2]), N: parseInt(p[3], 10) }; }
+      else { gs.mode = 'fix'; gs.Gfix = parseFloat(p[1]); gSlider.value = p[1]; }
+      reset(); render();
+      if (window.Exhibit) window.Exhibit.go('sim-grow');
+      play();
+    }));
     modeBtns.forEach(b => b.addEventListener('click', () => {
       gs.mode = b.dataset.gmode;
+      if (gs.mode === 'ramp') gs.ramp = Object.assign({}, RAMP0);
       if (gs.mode === 'fix') gs.Gfix = parseFloat(gSlider.value);
       reset(); render();
     }));
@@ -867,7 +885,7 @@
     speedBtns.forEach(b => b.addEventListener('click', () => { gs.speed = Number(b.dataset.gspeed); updateUI(); }));
     $$('#try-grow [data-ggo]').forEach(b => b.addEventListener('click', () => {
       const v = b.dataset.ggo;
-      if (v === 'start') gs.mode = 'ramp';
+      if (v === 'start') { gs.mode = 'ramp'; gs.ramp = Object.assign({}, RAMP0); }
       else { gs.mode = 'fix'; gs.Gfix = parseFloat(v); gSlider.value = v; }
       reset(); render(); play();
     }));

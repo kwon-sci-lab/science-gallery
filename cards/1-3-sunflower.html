@@ -7,8 +7,8 @@
 <meta name="description" content="해바라기 씨앗은 왜 137.5°씩 돌아가며 놓일까? 각도를 바꿔 보고, 황금각이 저절로 생기는 모습을 보며 무리수와 피보나치 수를 만나는 전시">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1020'/%3E%3Cpath d='M16 4l7 12-7 12-7-12z' fill='%23ffa94d'/%3E%3Cpath d='M16 4l7 12h-14z' fill='%23ffd8a8'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="../assets/style.css?v=20261209d">
-<link rel="stylesheet" href="../assets/card.css?v=20261209d">
+<link rel="stylesheet" href="../assets/style.css?v=20261209e">
+<link rel="stylesheet" href="../assets/card.css?v=20261209e">
 </head>
 <body>
 
@@ -240,7 +240,7 @@
           </tbody>
         </table>
         <p>피보나치 수만큼 건너뛰면 방향 차이가 점점 작아져요. 그 사이의 수(예: 20)는 엉뚱한 방향으로 가요. 씨앗 n, n+21, n+42 …를 이으면 나선 하나가 되고, 이런 나선이 21개 생겨요.</p>
-        <p>바깥으로 갈수록 둘레가 길어져서, 같은 각도 차이도 실제 거리로는 커져요. 그래서 각도 차이가 더 작은, 더 큰 피보나치 수만큼 떨어진 씨앗이 가장 가까운 이웃이 돼요. 그래서 씨앗이 많은 큰 해바라기일수록 나선 수가 커요. 이 표의 '몇 바퀴'도 피보나치 수라는 것을 찾았나요?</p>
+        <p>바깥으로 갈수록 둘레가 길어져서, 같은 각도 차이도 실제 거리로는 커져요. 그래서 각도 차이가 더 작은, 더 큰 피보나치 수만큼 떨어진 씨앗이 가장 가까운 이웃이 돼요. 그래서 이 모형에서는 씨앗이 많을수록 바깥쪽 나선 수가 커져요. 이 표의 '몇 바퀴'도 피보나치 수라는 것을 찾았나요?</p>
         <div class="row-btns"><button type="button" class="tool-btn" data-go-spiral="21">'해 보기'에서 21개 나선 잇기</button><button type="button" class="tool-btn" data-go-spiral="20">20으로 이어 보기</button></div>
       </article>
 
@@ -259,7 +259,7 @@
   <section class="ex-sec" id="try-grow" aria-labelledby="try-grow-title">
     <p class="ex-label">4 · 해 보기</p>
     <h2 id="try-grow-title">식물은 어떻게 137.5°를 알까요?</h2>
-    <p class="ex-lead">식물은 각도를 재지 않아요. 새 싹은 줄기 끝 <strong>생장점</strong> 가장자리에서, <strong>앞서 생긴 싹들과 가장 먼 빈자리</strong>에 생겨요. 앞선 싹들은 자라면서 바깥으로 밀려나요. 이 두 규칙만 넣은 모형이에요. 137.5°라는 숫자는 어디에도 넣지 않았어요.</p>
+    <p class="ex-lead">식물은 각도를 재지 않아요. 새 싹은 줄기 끝 <strong>생장점</strong> 가장자리에서, <strong>앞서 생긴 싹들의 영향이 가장 약한 빈자리</strong>에 생겨요. 앞선 싹들은 줄기가 자라면서 바깥으로 밀려나요. 이 두 규칙만 넣은 모형이에요. 137.5°라는 숫자는 어디에도 넣지 않았어요. 모형에 넣은 가정과 한계는 아래 <a href="#grow-notes">모형 읽기</a>에 정리했어요.</p>
 
     <div class="sim" id="sim-grow">
       <div class="sim-stage">
@@ -287,14 +287,14 @@
               <details><summary>무엇이 보이나요?</summary><p>처음에는 새 싹이 바로 앞 싹의 반대쪽(180°)에 번갈아 생겨요. 앞선 싹이 빨리 멀어져서, 바로 앞 싹 하나만 피하면 되거든요. 생장점 둘레의 밝은 띠가 '가장 빈자리'예요.</p></details>
             </li>
             <li>계속 키우며 아래 그래프를 보세요.
-              <details><summary>무엇이 보이나요?</summary><p>생장점이 커지면(밀려나는 빠르기 G가 작아지면) 가까이 남은 싹이 많아져서 여러 싹을 한꺼번에 피해야 해요. 그러면 각도가 180°에서 갈라져 <strong>137.5° 근처로 모여요</strong>. 아무도 이 각도를 알려 주지 않았어요.</p></details>
+              <details><summary>무엇이 보이나요?</summary><p>생장점이 커지면(G가 작아지면) 가까이 남은 싹이 많아져서 여러 싹을 한꺼번에 피해야 해요. 그러면 각도가 180°에서 갈라져 <strong>137.5° 근처로 모여요</strong>. 아무도 이 각도를 알려 주지 않았어요.</p></details>
             </li>
             <li>'보이는 나선 수'를 보세요.
               <details><summary>무엇이 보이나요?</summary><p>1, 2, 3, 5, 8, 13 …으로 늘어나요. 피보나치 수도 저절로 나와요.</p></details>
             </li>
             <li>G를 하나로 정해 두고 처음부터 키워 보세요.
               <div class="go-row"><button type="button" class="tool-btn" data-ggo="1.0">G = 1.0</button><button type="button" class="tool-btn" data-ggo="0.4">G = 0.4</button><button type="button" class="tool-btn" data-ggo="0.2">G = 0.2</button></div>
-              <details><summary>무엇이 보이나요?</summary><p>G = 1.0이면 계속 180°예요. 0.4에서는 137°쯤이 돼요. 그런데 처음부터 0.2로 두면 137.5°가 아니라 100°쯤에 자리 잡아요. 이때 나선 수는 3개와 4개로, 피보나치 수가 아닌 '루카스 수'(1, 3, 4, 7, 11, 18 …)예요. 같은 규칙이라도 어떤 길을 거쳐 왔는지에 따라 다른 무늬가 될 수 있어요.</p></details>
+              <details><summary>무엇이 보이나요?</summary><p>G = 1.0이면 계속 180°예요. 0.4에서는 137°쯤이 돼요. 그런데 처음부터 0.2로 두면 137.5°가 아니라 100°쯤에 자리 잡아요. 이때 나선 수는 3개와 4개로, 피보나치 수가 아닌 '루카스 수'(1, 3, 4, 7, 11, 18 …)예요. 같은 규칙이라도 어떤 길을 거쳐 왔는지에 따라 다른 무늬가 될 수 있어요. (이 전시 모형으로 계산한 값이에요. 어느 G에서 갈라지는지는 모형의 세부 가정에 따라 조금씩 달라요. <a href="#g-results">모형 읽기 3</a>)</p></details>
             </li>
           </ol>
         </div>
@@ -305,11 +305,11 @@
             <button type="button" data-gmode="fix" aria-pressed="false">G 정해 두기</button>
           </div>
           <div class="ctl-row" style="margin-top:12px">
-            <label for="grow-g">밀려나는 빠르기 G</label>
+            <label for="grow-g">밀려나는 정도 G</label>
             <output class="mid-out" id="grow-g-out" for="grow-g">1.00</output>
           </div>
           <input type="range" id="grow-g" min="0.02" max="1.2" step="0.01" value="1.0">
-          <div class="ticks" aria-hidden="true"><span>느림 0.02</span><span>빠름 1.2</span></div>
+          <div class="ticks" aria-hidden="true"><span>조금 0.02</span><span>많이 1.2</span></div>
           <p class="presets-cap">대표 값</p>
           <div class="presets" id="grow-presets" aria-label="G 대표 값">
             <button type="button" class="chip" data-gset="1.0">1.0</button>
@@ -319,7 +319,7 @@
             <button type="button" class="chip" data-gset="0.1">0.1</button>
             <button type="button" class="chip" data-gset="0.05">0.05</button>
           </div>
-          <p class="note">새 싹이 하나 생기는 동안 앞선 싹들이 바깥으로 밀려나는 정도예요. 생장점이 클수록 작아요. 키우는 도중에 바꾸면 그때부터 그 값으로 자라요.</p>
+          <p class="note">새 싹이 하나 생기는 동안 앞선 싹들이 중심에서 e<sup>G</sup>배 멀어져요. 단위가 없는 비율이고, 생장점이 클수록 작아요(<a href="#g-what">G는 무엇일까요?</a>). 키우는 도중에 바꾸면 그때부터 그 값으로 자라요.</p>
         </div>
 
         <div class="ctl">
@@ -329,7 +329,116 @@
         </div>
       </div>
     </div>
-    <p class="note" style="max-width:52em">이 모형은 물리학자 두아디와 쿠데르의 생각(1992)을 따라 단순하게 만든 것이에요. 새 싹은 앞선 싹들이 미는 힘(거리의 세제곱에 반비례)의 합이 가장 작은 자리에 생기고, 싹 하나가 생길 때마다 모든 싹이 바깥으로 e<sup>G</sup>배만큼 밀려나요.</p>
+    <p class="note" style="max-width:52em">이 모형은 물리학자 두아디와 쿠데르의 모형(1992, 1996)을 따라 단순하게 만든 것이에요. 새 싹은 앞선 싹들이 주는 '밀어내는 영향'(거리의 세제곱에 반비례한다고 <strong>가정</strong>)의 합이 가장 작은 자리에 생기고, 싹 하나가 생길 때마다 모든 싹이 중심에서 e<sup>G</sup>배 멀어져요.</p>
+  </section>
+
+  <!-- 4 모형 읽기: G의 뜻, 실제 식물, 계산 결과, 한계 (2026-12-09 선생님: "변인은 결과 해석에 매우 중요한 요소", "모형의 한계를 명확히") -->
+  <section class="ex-sec" id="grow-notes" data-tab="try-grow" aria-labelledby="grow-notes-title">
+    <p class="ex-label">4 · 모형 읽기</p>
+    <h2 id="grow-notes-title">이 모형의 결과를 읽기 전에 꼭 알아 둘 것</h2>
+    <p class="ex-lead">모형의 결과는 어떤 가정을 넣었는지, 그리고 G를 어떻게 정했는지에 따라 달라져요. 위에서 본 결과를 실제 식물 이야기로 옮기기 전에 이 네 가지를 확인해 주세요.</p>
+    <div class="math-grid">
+
+      <article class="math-card" id="g-what">
+        <p class="mc-no">모형 읽기 1</p>
+        <h3>G는 무엇일까요?</h3>
+        <p class="mc-key">새 싹 하나가 생기는 동안, 먼저 생긴 싹들이 중심에서 <strong>몇 배</strong> 멀어지는지를 정하는 수예요. 그 배수가 e<sup>G</sup>예요. 빠르기(속도)가 아니라 단위가 없는 <strong>비율</strong>이에요.</p>
+        <svg class="mc-fig g-fig" viewBox="0 0 400 190" role="img" aria-label="생장점 둘레에서 새 싹이 생기고, 한 단계 앞선 싹은 중심에서 e의 G제곱 배, 두 단계 앞선 싹은 그 제곱 배 떨어져 있는 그림">
+          <circle cx="110" cy="100" r="28" fill="rgba(140,233,154,.13)" stroke="rgba(140,233,154,.7)" stroke-width="1.5"/>
+          <text x="110" y="104" text-anchor="middle" class="gf-small">생장점</text>
+          <line x1="110" y1="100" x2="138" y2="100" class="gf-ray"/>
+          <line x1="110" y1="100" x2="79.2" y2="71.8" class="gf-ray"/>
+          <line x1="110" y1="100" x2="115.4" y2="162.1" class="gf-ray"/>
+          <line x1="110" y1="100" x2="166.6" y2="26.2" class="gf-ray"/>
+          <circle cx="166.6" cy="26.2" r="10" class="gf-bud" opacity=".55"/>
+          <circle cx="115.4" cy="162.1" r="9" class="gf-bud" opacity=".7"/>
+          <circle cx="79.2" cy="71.8" r="8" class="gf-bud" opacity=".85"/>
+          <circle cx="138" cy="100" r="7" class="gf-new"/>
+          <text x="148" y="104" class="gf-lab">새 싹 n: R</text>
+          <text x="6" y="58" class="gf-lab">n−1: R×e<tspan baseline-shift="super" font-size="9">G</tspan></text>
+          <text x="128" y="178" class="gf-lab">n−2: R×e<tspan baseline-shift="super" font-size="9">2G</tspan></text>
+          <text x="180" y="30" class="gf-lab">n−3: R×e<tspan baseline-shift="super" font-size="9">3G</tspan></text>
+          <text x="246" y="92" class="gf-hl">싹 하나 생길 때마다</text>
+          <text x="246" y="112" class="gf-hl">모두 e<tspan baseline-shift="super" font-size="10">G</tspan>배 멀어져요</text>
+          <text x="246" y="134" class="gf-small">그림은 G = 0.4 (1.49배)</text>
+        </svg>
+        <table class="math-table">
+          <thead><tr><th>G</th><th class="num">e<sup>G</sup></th><th>싹 하나 생길 때마다</th></tr></thead>
+          <tbody>
+            <tr><td>1.0</td><td class="num">2.72</td><td>2.72배 멀어짐</td></tr>
+            <tr><td>0.4</td><td class="num">1.49</td><td>1.49배 멀어짐</td></tr>
+            <tr><td>0.2</td><td class="num">1.22</td><td>1.22배 멀어짐</td></tr>
+            <tr><td>0.02</td><td class="num">1.02</td><td>거의 그대로(2%)</td></tr>
+          </tbody>
+        </table>
+        <p>식물에서 G를 정하는 것은 세 가지예요. ① 새 싹이 생기는 <strong>시간 간격</strong> T, ② 싹들이 줄기의 자람에 실려 바깥으로 움직이는 <strong>빠르기</strong> V, ③ 새 싹이 생기는 둥근 곳, <strong>생장점의 반지름</strong> R. 이 셋을 묶으면 <strong>G = V × T ÷ R</strong>이에요. 생장점이 클수록, 또는 싹이 자주 생길수록 G가 작아요.</p>
+        <p>G는 비율이라서, 싹이 생기는 간격이 절반이 되고 움직이는 빠르기가 두 배가 되면(모든 것이 함께 빨라지면) 그대로예요. '빨리 자라는 식물은 G가 크다'처럼 하나만 보고 판단할 수 없어요.</p>
+        <details class="deeper"><summary>더 깊이 <small>G와 '플라스토크론 비', 실제 크기</small></summary><div>
+          <p>두아디와 쿠데르는 식물학자 리처즈(1951)가 쓰던 <strong>플라스토크론 비</strong> a(이웃한 두 싹이 중심에서 떨어진 거리의 비, a = r<sub>n−1</sub> ÷ r<sub>n</sub>)와 G가 같은 것임을 보였어요. 생장점 근처의 자람은 거리에 비례하는 빠르기 V(r) = V<sub>0</sub>·r ÷ R<sub>0</sub>로 볼 수 있어요(지수 성장). 그러면 r(t) = R<sub>0</sub>·e<sup>V<sub>0</sub>t/R<sub>0</sub></sup>이고, 한 간격 T 동안 a = e<sup>V<sub>0</sub>T/R<sub>0</sub></sup>, 곧 <strong>G = V<sub>0</sub>T/R<sub>0</sub> = ln a</strong>예요. 이 전시의 모형이 싹 하나마다 모든 거리에 e<sup>G</sup>를 곱하는 것이 바로 이 식이에요.</p>
+          <p>두아디와 쿠데르는 식물에서 대략 V<sub>0</sub> ≈ 0.001 μm/초, T ≈ 10<sup>5</sup>초(약 하루), R<sub>0</sub> ≈ 100 μm이면 G ≈ 1이 된다고 어림했어요. 그리고 식물에서 V<sub>0</sub>, T, R<sub>0</sub>를 따로 재서 G를 구하기는 어렵고, 줄기 끝을 가로로 자른 단면에서 a를 재는 것이 가장 정확하다고 했어요.</p>
+        </div></details>
+      </article>
+
+      <article class="math-card" id="g-plants">
+        <p class="mc-no">모형 읽기 2</p>
+        <h3>실제 식물에서 G는 정해진 값이 아니에요</h3>
+        <p class="mc-key">G는 식물의 종류와 개체, 자라는 시기, 환경에 따라 달라져요. '해바라기의 G는 얼마'라고 하나로 말할 수 없어요.</p>
+        <p><strong>개체(유전형)마다:</strong> 애기장대 세 계통을 비교한 연구에서 생장점 반지름은 57~73 μm, 새 꽃이 생기는 간격은 5~19시간으로 서로 달랐어요. 생장점이 클수록 플라스토크론 비가 작았어요. 곧 <strong>생장점이 클수록 G가 작다</strong>는 것이 실제 측정에서도 나타났어요(다만 생장점이 가장 작은 쪽에서는 측정 오차가 커서 뚜렷하지 않았다고 해요).</p>
+        <p><strong>환경에 따라:</strong> 같은 연구에서 낮 길이를 줄이자 생장점이 커졌고, 잎차례의 흐트러짐도 늘었어요. 두아디와 쿠데르는 약품 처리나 낮 길이 처리로 잎차례가 바뀐 예전 실험들도 플라스토크론 비(곧 G)의 변화로 설명할 수 있다고 보았어요. 지베렐린을 바른 아이비가 나선에서 180° 어긋나기로 거꾸로 바뀔 수 있었다는 보고도 있어요.</p>
+        <p><strong>자라는 동안:</strong> 식물은 자라면서 대개 G가 작아지고, 그에 따라 나선 수가 커진다고 두아디와 쿠데르는 설명해요. 그들은 해바라기 같은 국화과 꽃을 흉내 내려고 첫 잎에서 첫 낱꽃까지 G를 1에서 0.001까지 줄였어요.</p>
+        <p><strong>실제 해바라기:</strong> 657송이에서 센 나선 수 768개 가운데 565개(약 74%)가 피보나치 수, 67개는 루카스 수(41개)처럼 피보나치와 이어진 규칙, 136개(약 18%)는 그 밖의 수였어요. 연구진은 지역, 키운 환경, 씨앗 종류에 따라 나눠 봤지만 뚜렷한 차이를 찾지 못했어요. 다만 여러 사람이 모은 자료라서 차이가 있어도 찾기 어려웠을 수 있다고 밝혔어요.</p>
+      </article>
+
+      <article class="math-card" id="g-results">
+        <p class="mc-no">모형 읽기 3</p>
+        <h3>G가 결과를 어떻게 바꾸나요?</h3>
+        <p class="mc-key">이 모형에서 결과를 정한 것은 G의 정확한 값보다 <strong>G가 어떤 길로 바뀌었느냐</strong>였어요. G가 0.3 이상에서 시작해 점점 작아지면 137.5° 근처로 갔고, 처음부터 0.2로 작거나 너무 갑자기 줄이면 다른 무늬가 됐어요.</p>
+        <p>이 전시의 모형을 같은 조건으로 돌려 계산한 값이에요. 줄을 누르면 위 '해 보기'에서 그 조건으로 키워 볼 수 있어요.</p>
+        <table class="math-table">
+          <thead><tr><th>G를 바꾼 길</th><th class="num">마지막 각도</th><th>나선 수</th></tr></thead>
+          <tbody>
+            <tr class="is-click" data-gscn="ramp,1.0,0.02,450"><td>1.0 → 0.02 (싹 450개 동안, '해바라기처럼')</td><td class="num">137.47°</td><td class="fib">8/13</td></tr>
+            <tr class="is-click" data-gscn="ramp,1.0,0.02,20"><td>1.0 → 0.02 (싹 20개 동안, 빠르게)</td><td class="num">137.47°</td><td class="fib">8/13</td></tr>
+            <tr class="is-click" data-gscn="ramp,2.0,0.02,450"><td>2.0 → 0.02 (싹 450개 동안)</td><td class="num">137.47°</td><td class="fib">8/13</td></tr>
+            <tr class="is-click" data-gscn="ramp,1.0,0.01,450"><td>1.0 → 0.01 (더 작게까지)</td><td class="num">137.45°</td><td class="fib">13/21</td></tr>
+            <tr class="is-click" data-gscn="ramp,1.0,0.02,5"><td>1.0 → 0.02 (싹 5개 만에, 갑자기)</td><td class="num bad">자리 잡지 못함</td><td class="bad">—</td></tr>
+            <tr class="is-click" data-gscn="ramp,0.3,0.02,450"><td>0.3 → 0.02</td><td class="num">137.47°</td><td class="fib">8/13</td></tr>
+            <tr class="is-click" data-gscn="ramp,0.2,0.02,450"><td>0.2 → 0.02 (처음부터 작게)</td><td class="num">99.72°</td><td>11/18 루카스</td></tr>
+            <tr class="is-click" data-gscn="fix,1.0"><td>계속 1.0</td><td class="num">180°</td><td class="bad">—</td></tr>
+            <tr class="is-click" data-gscn="fix,0.4"><td>계속 0.4</td><td class="num">137.06°</td><td class="bad">—</td></tr>
+            <tr class="is-click" data-gscn="fix,0.2"><td>계속 0.2</td><td class="num">101.23°</td><td>3/4 루카스</td></tr>
+            <tr class="is-click" data-gscn="fix,0.1"><td>계속 0.1</td><td class="num bad">자리 잡지 못함</td><td class="bad">—</td></tr>
+          </tbody>
+        </table>
+        <p class="mc-cap">싹 800개까지 키운 뒤 마지막 20개의 평균 각도. 나선 수는 화면 반지름 55% 근처에서 센 값('—'는 셀 만큼 싹이 남지 않음). 2026-12-09 계산.</p>
+        <p><strong>읽는 법:</strong> 0.3 이상에서 시작해 작아지면, 시작 값(0.3~2.0)이나 줄이는 빠르기(싹 20개~900개 동안)를 바꿔도 같은 곳(137.47°, 8/13)에 도착했어요. 어디까지 작아졌느냐(끝 값)가 나선 수를 정했어요. 반대로 처음부터 G가 작거나 너무 갑자기 바뀌면 루카스 수가 되거나 자리를 잡지 못했어요. 그래서 <strong>각도 하나만 보고 '137.5°가 나왔으니 식물과 같다'고 말할 수는 없어요.</strong> G를 어떻게 정했는지가 함께 적혀 있어야 해요.</p>
+        <details class="deeper"><summary>더 깊이 <small>원래 논문과 이 모형의 차이</small></summary><div>
+          <p>두아디와 쿠데르(1996)는 G가 줄어드는 동안 각도-G 그림의 여러 갈래 가운데 피보나치로 가는 한 갈래만 끊기지 않고 이어진다는 것을 보였어요. 식물에서 피보나치가 흔한 까닭을, 자라는 동안 G가 계속 작아져서 이 갈래만 따라가기 때문이라고 설명해요. 다른 갈래는 99.502° 같은 다른 무리수 각도로 가요.</p>
+          <p>문턱값은 모형마다 조금 달라요. 그들의 계산에서는 처음 G = 0.3에서 시작하면 루카스(11/18, 99.49°)로 갔는데, 이 전시 모형에서는 0.3에서 시작하면 피보나치로, 0.2에서 시작하면 루카스(11/18, 99.72°)로 갔어요. 그들은 해바라기가 루카스 나선을 가질 때는 잎부터 이미 99°쯤의 갈래에서 자란다는 관찰도 소개해요.</p>
+        </div></details>
+      </article>
+
+      <article class="math-card" id="g-limits">
+        <p class="mc-no">모형 읽기 4</p>
+        <h3>이 모형의 한계</h3>
+        <p class="mc-key">이 모형은 '두 규칙과 작아지는 G만으로도 137.5°와 피보나치 나선이 <strong>생길 수 있다</strong>'를 보여 줘요. 식물이 정확히 이렇게 자란다는 증명은 아니에요.</p>
+        <table class="math-table g-limits">
+          <thead><tr><th>모형에 넣은 가정</th><th>실제 식물, 그리고 조심할 점</th></tr></thead>
+          <tbody>
+            <tr><td>새 싹은 '밀어내는 영향'(거리³에 반비례)의 합이 가장 작은 곳에 생긴다</td><td>실제로는 먼저 생긴 싹이 옥신을 끌어가서 그 근처에 새 싹이 생기지 못해요. 1/거리³은 자석 물방울 실험에서 빌려 온 식이고, 식물에서 잰 값이 아니에요. 두아디와 쿠데르도 이것을 '가장 넓은 빈자리를 찾는 계산 방법'일 뿐이라고 했어요. 다만 1/거리, 1/거리³, 지수 함수 어느 것을 써도 결과는 질적으로 같았다고 해요.</td></tr>
+            <tr><td>새 싹이 같은 시간 간격으로 하나씩 생긴다</td><td>실제 간격은 바뀌고 흔들려요. 한 번에 둘 이상 생기는 마주나기·돌려나기도 있는데, 이 모형으로는 만들 수 없어요. (두아디와 쿠데르는 '빈자리가 충분해지면 싹이 생긴다'는 규칙으로 바꾼 두 번째 모형에서 돌려나기까지 만들었어요.)</td></tr>
+            <tr><td>모든 싹이 같은 비율(e<sup>G</sup>)로 멀어진다(지수 성장)</td><td>생장점 근처에서는 대체로 맞는다고 보지만, 실제 자람은 자리마다 다를 수 있어요. 원래 논문에서는 다른 자람 방식도 질적으로 같은 결과를 냈어요.</td></tr>
+            <tr><td>평평한 원판, 크기 없는 점 같은 싹</td><td>실제 생장점은 둥근 돔이고, 싹은 크기가 있어요.</td></tr>
+            <tr><td>흔들림(잡음)이 없어 늘 같은 결과</td><td>실제 식물은 흔들려요. 애기장대에서는 싹이 생기는 때가 흔들려 순서가 뒤바뀌는 일이 있었고, 생장점이 큰 계통일수록 더 많았어요. 실제 해바라기의 약 18%는 피보나치와 이어지지 않는 나선 수였어요(그 가운데 다수는 피보나치 수에서 1 어긋난 수). 흔들림이 없는 이 모형은 이런 어긋남을 만들지 못해요. 해바라기 연구진은 피보나치(또는 루카스)에 가깝지도 않은 경우가 두아디·쿠데르 유형 모형에 '특히 큰 도전'이 된다고 썼어요.</td></tr>
+            <tr><td>'해바라기처럼'의 G 길: 1.0 → 0.02, 싹 450개 동안</td><td>이 전시를 만들며 정한 값이에요. 실제 해바라기에서 잰 값이 아니에요.</td></tr>
+            <tr><td>'보이는 나선 수'는 화면 반지름 55% 근처 싹의 가장 가까운 두 이웃으로 센다</td><td>어디서 세느냐에 따라 달라질 수 있어요.</td></tr>
+          </tbody>
+        </table>
+        <p><strong>이 모형으로 말할 수 있는 것:</strong> 각도를 정해 주지 않아도 단순한 규칙과 천천히 작아지는 G만으로 137.5°와 피보나치 나선이 생길 수 있다. 그리고 G가 거쳐 온 길에 따라 다른 무늬(루카스 수, 흐트러짐)도 생긴다.</p>
+        <p><strong>말할 수 없는 것:</strong> 실제 식물이 정확히 이 방식으로 자란다는 것, 실제 해바라기의 G 값, 피보나치가 아닌 해바라기가 생기는 까닭.</p>
+      </article>
+
+    </div>
   </section>
 
   <!-- 5 과학 이야기 -->
@@ -348,15 +457,15 @@
         <span class="st-tag" data-field="phys">물리</span>
         <h3>자석 물방울로 만든 해바라기</h3>
         <p>1992년 프랑스의 물리학자 두아디와 쿠데르는 실리콘 기름을 담은 접시 가운데에 <strong>자성 유체</strong>(자석에 끌리는 액체) 방울을 일정한 간격으로 떨어뜨렸어요.</p>
-        <p>자기장 속에서 방울들은 작은 자석이 되어 서로 밀어내며 바깥으로 밀려났어요. 방울을 떨어뜨리는 간격만 바꿨는데, 식물과 똑같은 <strong>피보나치 나선</strong>이 생겼어요.</p>
-        <p>그들은 이렇게 설명했어요. 이 무늬는 분수처럼 되풀이되는 배열을 피하려는 경향 때문에 황금비로 다가간다. 살아 있지 않은 물방울에서도 같은 수학이 나타난 거예요.</p>
+        <p>자기장 속에서 방울들은 작은 자석이 되어 서로 밀어내며 바깥으로 밀려났어요. 간격이 길면 방울은 바로 앞 방울의 반대쪽(180°)으로 번갈아 갔어요. 간격을 줄이자 새 방울이 앞선 여러 방울을 함께 피해야 해서 각도가 150°, 139°로 137.5°에 다가갔고, 나선 수 5와 8인 <strong>피보나치 나선</strong>이 생겼어요.</p>
+        <p>그들은 이 무늬가 식물에서 흔히 보는 배열과 '놀랄 만큼 비슷하다'고 썼어요. 살아 있지 않은 물방울에서도 같은 수학이 나타난 거예요. 다만 물방울이 서로 미는 힘은 식물 속에서 일어나는 일(옥신의 이동)과 다른 것이에요. 비슷한 것은 '앞선 것들을 피해 빈자리에 생긴다'는 규칙이에요.</p>
       </article>
       <article class="story">
         <span class="st-tag" data-field="bio">생명 · 수학</span>
         <h3>튜링의 해바라기: 피보나치가 아닌 꽃도 있다</h3>
         <p>컴퓨터의 아버지로 불리는 앨런 튜링은 1952년 논문 '형태 발생의 화학적 기초'에서, 화학 물질의 반응과 퍼짐이 생물의 무늬를 만든다는 생각을 내놓았어요. 그는 해바라기의 피보나치 수도 연구했지만, 이 연구는 그가 죽은 뒤에야 발표되었어요.</p>
-        <p>튜링 탄생 100주년인 2012년, 영국 맨체스터 과학산업박물관이 시민들과 함께 해바라기를 길러 나선을 셌어요. 657송이에서 믿을 만한 나선 수 768개를 얻었는데, <strong>565개(약 74%)가 피보나치 수</strong>였어요. 67개는 피보나치 수의 두 배처럼 피보나치와 관련된 규칙을 따랐어요.</p>
-        <p>나머지는 피보나치와 맞지 않았어요. 피보나치 수보다 1 작은 수(예: 54)가 1 큰 수보다 더 자주 나왔어요. 자연은 공식처럼 완벽하지 않고, 그 어긋남도 무늬가 생기는 방법을 알려 주는 단서예요.</p>
+        <p>튜링 탄생 100주년인 2012년, 영국 맨체스터 과학산업박물관이 시민들과 함께 해바라기를 길러 나선을 셌어요. 657송이에서 믿을 만한 나선 수 768개를 얻었는데, <strong>565개(약 74%)가 피보나치 수</strong>였어요. 67개는 루카스 수(41개)처럼 피보나치와 이어진 규칙을 따랐어요.</p>
+        <p>나머지 136개(약 18%)는 피보나치와 맞지 않았어요. 그 가운데 피보나치 수보다 1 작은 수(예: 54)가 49개로, 1 큰 수(17개)보다 더 자주 나왔어요. 자연은 공식처럼 완벽하지 않고, 그 어긋남도 무늬가 생기는 방법을 알려 주는 단서예요.</p>
       </article>
     </div>
   </section>
@@ -369,6 +478,7 @@
       <li>솔방울, 파인애플, 선인장, 꽃양배추를 찾아 나선을 세어 보세요. 두 방향의 나선 수는 어떤 짝인가요?</li>
       <li>'해 보기'에서 각도를 149.12°(한 바퀴의 √2−1배)로 해 보세요. 이것도 무리수인데, 황금각과 비교하면 씨앗 크기 점수가 어떤가요? 99.50°는 어떤가요?</li>
       <li>'해 보기 둘째'에서 처음부터 G를 0.2로 두면 100°쯤이 나와요. 실제 식물에서 137.5°가 훨씬 흔한 까닭은 무엇일까요? 어린 싹(G가 큰 때)부터 자라는 식물의 성장 과정과 이어 생각해 보세요.</li>
+      <li>'모형 읽기 4'의 가정 가운데 하나를 실제 식물에 더 가깝게 바꾼다면 결과가 어떻게 달라질까요? 예를 들어 새 싹이 생기는 자리나 때에 작은 흔들림을 넣으면, 피보나치가 아닌 나선 수가 생길까요?</li>
     </ol>
   </section>
 
@@ -397,10 +507,15 @@
     <ul class="sources">
       <li>Vogel, H. (1979). A better way to construct the sunflower head. <em>Mathematical Biosciences</em> 44, 179–189.</li>
       <li>Douady, S. &amp; Couder, Y. (1992). Phyllotaxis as a physical self-organized growth process. <em>Physical Review Letters</em> 68, 2098–2101.</li>
+      <li>Douady, S. &amp; Couder, Y. (1996). Phyllotaxis as a dynamical self organizing process. Part I: The spiral modes resulting from time-periodic iterations. <em>Journal of Theoretical Biology</em> 178, 255–274. (G의 정의와 G = ln a, 모형의 가정, 자석 물방울 실험, 각도-G 그림, 루카스 갈래)</li>
+      <li>Douady, S. &amp; Couder, Y. (1996). Part II: The spontaneous formation of a periodicity and the coexistence of spiral and whorled patterns. <em>J. Theor. Biol.</em> 178, 275–294. Part III: The simulation of the transient regimes of ontogeny. <em>J. Theor. Biol.</em> 178, 295–312.</li>
+      <li>Landrein, B. 외 (2015). Meristem size contributes to the robustness of phyllotaxis in <em>Arabidopsis</em>. <em>Journal of Experimental Botany</em> 66, 1317–1324. (생장점 크기, 꽃이 생기는 간격, 낮 길이, 플라스토크론 비)</li>
+      <li>Richards, F. J. (1951). Phyllotaxis: its quantitative expression and relation to growth in the apex. <em>Phil. Trans. R. Soc. Lond. B</em>. (플라스토크론 비. 두아디·쿠데르 1996과 Landrein 외 2015에서 재인용)</li>
+      <li>Marc, J. &amp; Hackett, W. P. (1991). Gibberellin induced reorganisation of spatial relationships of emerging leaf primordia at the shoot apical meristem in <em>Hedera helix</em> L. <em>Planta</em> 185, 171–178. (두아디·쿠데르 1996 Part III에서 재인용)</li>
       <li>Reinhardt, D. 외 (2003). Regulation of phyllotaxis by polar auxin transport. <em>Nature</em> 426, 255–260.</li>
       <li>Swinton, J., Ochu, E. &amp; MSI Turing's Sunflower Consortium (2016). Novel Fibonacci and non-Fibonacci structure in the sunflower. <em>Royal Society Open Science</em> 3, 160091.</li>
       <li>Godin, C., Golé, C. &amp; Douady, S. (2020). Phyllotaxis as geometric canalization during plant development. <em>Development</em> 147, dev165878.</li>
-      <li>계산으로 확인: 표의 각도와 바퀴 수, 씨앗 크기 점수, 가장 가까운 이웃의 번호, '해 보기 둘째' 모형의 결과는 이 전시를 만들며 직접 계산했어요.</li>
+      <li>계산으로 확인: 표의 각도와 바퀴 수, 씨앗 크기 점수, 가장 가까운 이웃의 번호, '해 보기 둘째' 모형의 결과('모형 읽기 3'의 표, e<sup>G</sup> 값)는 이 전시를 만들며 직접 계산했어요(2026-12-09).</li>
     </ul>
   </section>
 </main>
@@ -412,7 +527,7 @@
   </div>
 </footer>
 
-<script src="../assets/exhibit.js?v=20261209d"></script>
-<script src="1-3-sunflower.js?v=20261209d"></script>
+<script src="../assets/exhibit.js?v=20261209e"></script>
+<script src="1-3-sunflower.js?v=20261209e"></script>
 </body>
 </html>

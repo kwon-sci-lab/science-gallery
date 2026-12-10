@@ -984,3 +984,10 @@ input[type="range"]:disabled { opacity: .4; cursor: default; }
 .readout .spiral-note { margin-top: 8px; color: var(--ink-2); font-size: 13.5px; line-height: 1.6; }
 .readout .spiral-note p { margin: 4px 0 0; }
 .readout .spiral-note b { font-size: inherit; }
+
+/* 1-3 수학 4: 나선 수 띠 그림과 표 */
+#zone-canvas { touch-action: pan-y; }
+.zone-table tr[data-zone] { cursor: pointer; }
+.zone-table tr.is-on td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.zone-table tr.zone-rim td { color: var(--ink-3); }
+.zone-table .nw { white-space: nowrap; }

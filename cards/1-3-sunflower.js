@@ -2,7 +2,7 @@
   1-3 해바라기 황금각 — 수학과학관 전시 틀의 첫 견본(2026-12-09)
   들어가며: 황금각 해바라기에서 두 방향 나선을 켜고 번호를 붙여 센다.
   해 보기 ①: n번째 씨앗을 각도 n×α, 반지름 √n에 놓는다(보겔 모형, 1979). α를 바꿔 본다.
-  수학 이야기: 분수 사다리 그림, 반지름 n과 √n 비교 그림.
+  수학 이야기: 분수 사다리 그림, 나선 수 띠 그림(나선 수로 각도 읽기), 반지름 n과 √n 비교 그림.
   해 보기 ②: 새 싹은 반지름 1인 원(생장점 가장자리)에서 앞선 싹들이 미는 힘 Σ1/d³가 가장 작은 곳에 생긴다.
              싹 하나가 생길 때마다 모든 싹의 반지름이 e^G 배가 된다(두아디·쿠데르 1992의 생각을 따른 모형).
   설계 문서: 설계/1-3 해바라기.md (공개 안 됨)
@@ -162,6 +162,34 @@
     return ks;
   }
 
+  // 바깥 나선 k개짜리가 감기는 쪽: 시계 방향 쪽이면 분홍(1), 반대쪽이면 파랑(0),
+  // 거의 같은 방향(0.1° 안, 예: 137.6°에서 225번째 뒤는 딱 86바퀴)이면 감기지 않고 곧게 뻗는 줄(2)
+  function sideOf(P, k) {
+    const j = Math.max(2, Math.round(P.N * 0.93)), i = Math.max(1, j - k);   // 안쪽 씨앗 i에서 바깥 이웃 j로
+    const c = P.x[i] * P.y[j] - P.y[i] * P.x[j], sinA = c / (Math.hypot(P.x[i], P.y[i]) * Math.hypot(P.x[j], P.y[j]));
+    return Math.abs(sinA) < Math.sin(0.1 * Math.PI / 180) ? 2 : c > 0 ? 1 : 0;
+  }
+
+  // 나선 수로 각도 읽기. list: [[나선 수 k, 쪽]]
+  // 분홍(시계 방향 쪽) 나선 k개 = k번째 뒤 씨앗이 p바퀴를 조금 넘게 돌았다 → 각도 > p/k바퀴
+  // 파랑(반대쪽) 나선 k개 = k번째 뒤 씨앗이 p바퀴에 조금 못 미쳤다 → 각도 < p/k바퀴
+  // 두 쪽이 다 있으면 각도가 그 사이에 갇힌다(2026-12-10 계산 확인: 1°~180°를 0.37° 간격으로, 씨앗 500·5000개에서 어긋난 곳 없음)
+  function readAngle(deg, list) {
+    const x = deg / 360;
+    let lo = null, hi = null;
+    for (const [k, side] of list) {
+      if (side !== 0 && side !== 1) return null;
+      const p = Math.round(k * x), off = k * x - p;
+      if ((off > 0) !== (side === 1)) return null;
+      if (side === 1) lo = { k, p, v: p / k * 360 }; else hi = { k, p, v: p / k * 360 };
+    }
+    return lo && hi && lo.v < hi.v ? { lo, hi } : null;
+  }
+  function fmtRange(r) {
+    const d = r.hi.v - r.lo.v < 0.1 ? 3 : 2;
+    return { lo: r.lo.v.toFixed(d) + '°', hi: r.hi.v.toFixed(d) + '°', w: (r.hi.v - r.lo.v).toFixed(d) + '°' };
+  }
+
   // 각도가 분수 p/q바퀴에 아주 가까워서 씨앗 N개 안에서 곧은 바큇살 q줄로 보이는지
   function spokes(deg, N) {
     const x = deg / 360;
@@ -252,7 +280,11 @@
     function update() {
       btnA.setAttribute('aria-pressed', String(st.a));
       btnB.setAttribute('aria-pressed', String(st.b));
-      if (st.a && st.b) cap.innerHTML = '파란 나선 <strong>' + fam[0] + '개</strong>, 분홍 나선 <strong>' + fam[1] + '개</strong>. 서로 반대로 감기고, 둘 다 피보나치 수예요. 그것도 이웃한 두 피보나치 수예요.';
+      if (st.a && st.b) {
+        const r = readAngle(GOLD, fam.map(k => [k, sideOf(P, k)])), f = r && fmtRange(r);
+        cap.innerHTML = '파란 나선 <strong>' + fam[0] + '개</strong>, 분홍 나선 <strong>' + fam[1] + '개</strong>. 서로 반대로 감기고, 둘 다 피보나치 수예요. 그것도 이웃한 두 피보나치 수예요.' +
+          (f ? ' 이 두 수만 알면 씨앗 사이 각도가 <strong>' + f.lo + '와 ' + f.hi + ' 사이</strong>라는 것을 알 수 있어요(<a href="#m-read">수학 이야기 4</a>).' : '');
+      }
       else if (st.a) cap.innerHTML = '파란 나선은 <strong>' + fam[0] + '개</strong>예요. 테두리의 번호를 따라 세어 보세요.';
       else if (st.b) cap.innerHTML = '분홍 나선은 <strong>' + fam[1] + '개</strong>예요. 파란 나선과 반대 방향으로 감겨요.';
       else cap.textContent = '단추를 눌러 나선을 켜 보세요. 바깥 테두리에 나선마다 번호가 붙어요.';
@@ -283,13 +315,7 @@
     let P = null, gap = 0, goldGap = 0, goldN = 0, fams = [], sp = null, links = null;
 
     function getLinks() { if (!links) links = spiralLinks(P, 3.2); return links; }
-    // 바깥 나선 k개짜리가 감기는 쪽: 시계 방향 쪽이면 분홍(1), 반대쪽이면 파랑(0),
-    // 거의 같은 방향(0.1° 안, 예: 137.6°에서 225번째 뒤는 딱 86바퀴)이면 감기지 않고 곧게 뻗는 줄(2)
-    function famSide(k) {
-      const j = Math.max(2, Math.round(P.N * 0.93)), i = Math.max(1, j - k);   // 안쪽 씨앗 i에서 바깥 이웃 j로
-      const c = P.x[i] * P.y[j] - P.y[i] * P.x[j], sinA = c / (Math.hypot(P.x[i], P.y[i]) * Math.hypot(P.x[j], P.y[j]));
-      return Math.abs(sinA) < Math.sin(0.1 * Math.PI / 180) ? 2 : c > 0 ? 1 : 0;
-    }
+    function famSide(k) { return sideOf(P, k); }
 
     PRESETS.forEach(p => {
       const b = document.createElement('button');
@@ -549,7 +575,11 @@
         const L = getLinks(), i0 = chainStart(L);
         const a = i0 ? chainSteps(chainPath(L.ccw, i0, P.N)) : [], b = i0 ? chainSteps(chainPath(L.cw, i0, P.N)) : [];
         const blue = '<b style="color:' + COL_A + '">파랑</b>', pink = '<b style="color:' + COL_B + '">분홍</b>';
-        html += '<div class="spiral-note"><p><b>옅은 선</b>: 씨앗마다 바깥쪽에서 <b>가장 가까운 씨앗</b>을 시계 방향 쪽(' + pink + ')과 반대쪽(' + blue + ')에 하나씩 이었어요. 그래서 색은 나선이 <b>감기는 방향</b>이에요.</p>' +
+        // 나선 수로 각도 읽기(나선을 세는 까닭)
+        const r = fams.length === 2 ? readAngle(st.deg, fams.map(k => [k, famSide(k)])) : null, f = r && fmtRange(r);
+        html += '<div class="spiral-note"><p><b>옅은 선</b>: 씨앗마다 바깥쪽에서 <b>가장 가까운 씨앗</b>을 시계 방향 쪽(' + pink + ')과 반대쪽(' + blue + ')에 하나씩 이었어요. 나선은 이렇게 이웃끼리 이은 줄이고, 색은 나선이 <b>감기는 방향</b>이에요.</p>' +
+          (f ? '<p><b>나선을 세는 까닭</b>: ' + pink + ' ' + r.lo.k + '개는 ' + r.lo.k + '번째 뒤 씨앗이 ' + r.lo.p + '바퀴를 조금 넘게 돌았다는 뜻, ' +
+            blue + ' ' + r.hi.k + '개는 ' + r.hi.k + '번째 뒤 씨앗이 ' + r.hi.p + '바퀴에 조금 못 미쳤다는 뜻이에요. 그래서 나선 수만 알아도 각도가 <b>' + f.lo + ' ~ ' + f.hi + '</b> 사이라는 것을 알 수 있어요(<a href="#m-read">수학 이야기 4</a>).</p>' : '') +
           '<p><b>굵은 선</b>: 흰 점 씨앗에서 옅은 선을 그대로 따라 바깥으로 간 나선 하나씩이에요.' +
           (a.length > 1 || b.length > 1
             ? ' 선이 살짝 꺾이는 곳마다 몇 번째 뒤 씨앗과 이어지는지가 커져요. ' + blue + '은 ' + a.join(' → ') + '번째 뒤, ' + pink + '은 ' + b.join(' → ') + '번째 뒤 씨앗이에요. 까닭은 <a href="#m-fib">수학 이야기 3</a>에 있어요.'
@@ -686,6 +716,130 @@
       label(ctx, '반지름 ∝ √n : 고르게', w * 3 / 4, h - 10, { size: 12.5, weight: 800, color: '#8ce99a', align: 'center' });
     }
     return { draw };
+  })();
+
+  /* 나선 수 띠 그림(2026-12-10 선생님: "나선이 뭐야? 이건 왜 그려져? 이게 필요해?")
+     황금각 씨앗 5000개. 씨앗마다 바깥쪽 가장 가까운 이웃이 몇 번째 뒤인지(분홍 쪽, 파랑 쪽) 짝으로 띠를 나눈다.
+     계산해 보면 띠는 씨앗 번호 8, 24, 68, 188, 509, 1361, 3611에서 깔끔하게 바뀐다(섞이지 않음).
+     가장자리 씨앗(번호 > 씨앗 수 − 가장 큰 번호 차)은 더 바깥 이웃이 없어서 회색으로 둔다.
+     띠 색은 한 색(청록)의 밝기 차례: 가운데 어둡게 → 바깥 밝게(바깥일수록 나선 수가 크고 각도를 더 좁게 읽는다) */
+  const ZoneFig = (function () {
+    const cv = $('#zone-canvas'), table = $('#zone-table'), note = $('#zone-note');
+    if (!cv || !table) return { draw() {} };
+    const N = 5000, P = place(N, GOLD), L = spiralLinks(P, 3.2);
+    const RAMP = ['#087f5b', '#099268', '#0ca678', '#12b886', '#20c997', '#38d9a9', '#63e6be', '#96f2d7'];
+    const RIM = 'rgba(233,236,245,.28)';
+    let kmax = 0;
+    for (let i = 2; i <= N; i++) kmax = Math.max(kmax, L.cw[i] ? L.cw[i] - i : 0, L.ccw[i] ? L.ccw[i] - i : 0);
+    const raw = {}, order = [];
+    for (let i = 2; i <= N - kmax; i++) {
+      if (!L.cw[i] || !L.ccw[i]) continue;
+      const kp = L.cw[i] - i, kb = L.ccw[i] - i, key = kp + '/' + kb;
+      let z = raw[key];
+      if (!z) { z = raw[key] = { kp, kb, n: 0, first: i, last: i }; order.push(z); }
+      z.n++; z.last = i;
+    }
+    const zones = order.filter(z => z.n >= 3).sort((a, b) => a.first - b.first);
+    const zoneOf = new Int8Array(N + 1).fill(-1);
+    zones.forEach((z, zi) => {
+      z.color = RAMP[Math.min(zi, RAMP.length - 1)];
+      z.range = readAngle(GOLD, [[z.kp, 1], [z.kb, 0]]);
+      for (let i = z.first; i <= z.last; i++) {
+        if (L.cw[i] - i === z.kp && L.ccw[i] - i === z.kb) zoneOf[i] = zi;
+      }
+    });
+    let hover = -1, geo = { cx: 0, cy: 0, s: 1 };
+
+    // 표: 가운데에서 바깥으로
+    const tb = table.querySelector('tbody');
+    tb.innerHTML = zones.map((z, zi) => {
+      const f = z.range && fmtRange(z.range);
+      // 좁은 화면에서는 가운뎃점과 물결표에서만 줄을 바꾼다
+      return '<tr data-zone="' + zi + '"><td class="nw"><span class="swatch" style="background:' + z.color + '"></span>' + (zi + 1) + '</td>' +
+        '<td><span class="nw">분홍 <b>' + z.kp + '</b></span> · <span class="nw">파랑 <b>' + z.kb + '</b></span></td>' +
+        '<td class="num">' + (f ? '<span class="nw">' + f.lo + '</span> ~ <span class="nw">' + f.hi + '</span>' : '—') + '</td><td class="num nw">' + (f ? f.w : '—') + '</td></tr>';
+    }).join('') +
+      '<tr class="zone-rim"><td class="nw"><span class="swatch" style="background:' + RIM + '"></span>—</td><td colspan="3">가장자리: 더 바깥 씨앗이 없어 세지 않아요</td></tr>';
+    const rows = $$('tr[data-zone]', tb);
+
+    function setHover(zi) {
+      if (zi === hover) return;
+      hover = zi;
+      rows.forEach(tr => tr.classList.toggle('is-on', parseInt(tr.dataset.zone, 10) === zi));
+      if (note) {
+        const z = zones[zi], f = z && z.range && fmtRange(z.range);
+        note.innerHTML = z && f
+          ? (zi + 1) + '번 띠: 분홍 나선 <strong>' + z.kp + '</strong>개, 파랑 나선 <strong>' + z.kb + '</strong>개 → 각도는 <strong>' + f.lo + ' ~ ' + f.hi + '</strong> 사이(씨앗 ' + z.first + '~' + z.last + '번째)'
+          : '그림이나 표의 띠에 손가락(마우스)을 올려 보세요.';
+      }
+      draw();
+    }
+
+    function draw() {
+      const w0 = cv.clientWidth;
+      if (w0 < 20) return;   // 숨은 탭의 그림은 그리지 않는다
+      cv.style.height = Math.round(Math.min(w0, 460)) + 'px';
+      const { ctx, w, h } = fitCanvas(cv);
+      if (w < 20 || h < 20) return;
+      ctx.fillStyle = SCREEN;
+      ctx.fillRect(0, 0, w, h);
+      const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 10, s = R / (Math.sqrt(N) + 0.9);
+      geo = { cx, cy, s };
+      const rad = Math.max(0.7, 0.55 * s);
+      // 띠마다 한 번에 칠한다(고른 띠가 있으면 나머지는 흐리게)
+      for (let zi = -1; zi < zones.length; zi++) {
+        ctx.fillStyle = zi < 0 ? RIM : zones[zi].color;
+        ctx.globalAlpha = hover >= 0 && zi !== hover ? 0.3 : 1;
+        ctx.beginPath();
+        for (let n = 1; n <= N; n++) {
+          if (zoneOf[n] !== zi) continue;
+          const X = cx + P.x[n] * s, Y = cy + P.y[n] * s;
+          ctx.moveTo(X + rad, Y);
+          ctx.arc(X, Y, rad, 0, TAU);
+        }
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // 띠 경계
+      ctx.strokeStyle = 'rgba(233,236,245,.55)';
+      ctx.lineWidth = 1;
+      zones.forEach((z, zi) => {
+        if (!zi) return;
+        const r = (Math.sqrt(z.first - 1) + Math.sqrt(z.first)) / 2 * s;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
+      });
+      const rimR = (Math.sqrt(N - kmax) + Math.sqrt(N - kmax + 1)) / 2 * s;
+      ctx.beginPath(); ctx.arc(cx, cy, rimR, 0, TAU); ctx.stroke();
+      // 이름표: 아래쪽 반지름을 따라, 띠가 이름표보다 넓을 때만
+      zones.forEach((z, zi) => {
+        const r1 = Math.sqrt(z.first) * s, r2 = Math.sqrt(z.last) * s;
+        if (r2 - r1 < 15) return;
+        const y = cy + (r1 + r2) / 2, txt = z.kp + '·' + z.kb;
+        ctx.font = '800 11.5px ' + FONT;
+        const tw = ctx.measureText(txt).width + 8;
+        ctx.fillStyle = 'rgba(11,16,32,.82)';
+        ctx.fillRect(cx - tw / 2, y - 8, tw, 16);
+        label(ctx, txt, cx, y, { size: 11.5, weight: 800, color: '#fff', align: 'center', baseline: 'middle' });
+      });
+    }
+
+    function zoneAt(e) {
+      const rect = cv.getBoundingClientRect();
+      const px = (e.clientX - rect.left - geo.cx) / geo.s, py = (e.clientY - rect.top - geo.cy) / geo.s;
+      const n = Math.round(px * px + py * py);   // 반지름 √n이므로 n ≈ r²
+      for (let d = 0; d < 6; d++) for (const m of [n - d, n + d]) if (m >= 1 && m <= N && zoneOf[m] >= 0) return zoneOf[m];
+      return -1;
+    }
+    cv.addEventListener('pointermove', e => setHover(zoneAt(e)));
+    cv.addEventListener('pointerdown', e => setHover(zoneAt(e)));
+    cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') setHover(-1); });
+    rows.forEach(tr => {
+      const zi = parseInt(tr.dataset.zone, 10);
+      tr.addEventListener('pointerenter', () => setHover(zi));
+      tr.addEventListener('click', () => setHover(zi));
+    });
+    table.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') setHover(-1); });
+    return { draw, zones };
   })();
 
   $$('#ladder-table tr[data-deg]').forEach(tr => tr.addEventListener('click', () => {
@@ -1002,7 +1156,7 @@
   let rt = 0;
   window.addEventListener('resize', () => {
     clearTimeout(rt);
-    rt = setTimeout(() => { Intro.draw(); Sun.draw(); Ladder.draw(); SqrtFig.draw(); Grow.draw(); }, 120);
+    rt = setTimeout(() => { Intro.draw(); Sun.draw(); Ladder.draw(); ZoneFig.draw(); SqrtFig.draw(); Grow.draw(); }, 120);
   });
   // 전시 탭을 바꾸면: 안 보이는 탭의 움직임은 멈추고, 새로 보이는 그림은 크기에 맞춰 다시 그린다
   window.addEventListener('exhibit:show', e => {
@@ -1012,10 +1166,10 @@
     requestAnimationFrame(() => {
       if (id === 'intro') Intro.draw();
       else if (id === 'try-angle') Sun.draw();
-      else if (id === 'math') { Ladder.draw(); SqrtFig.draw(); }
+      else if (id === 'math') { Ladder.draw(); ZoneFig.draw(); SqrtFig.draw(); }
       else if (id === 'try-grow') Grow.draw();
     });
   });
-  Intro.draw(); Ladder.draw(); SqrtFig.draw();
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { Intro.draw(); Sun.draw(); Ladder.draw(); SqrtFig.draw(); Grow.draw(); });
+  Intro.draw(); Ladder.draw(); ZoneFig.draw(); SqrtFig.draw();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { Intro.draw(); Sun.draw(); Ladder.draw(); ZoneFig.draw(); SqrtFig.draw(); Grow.draw(); });
 })();

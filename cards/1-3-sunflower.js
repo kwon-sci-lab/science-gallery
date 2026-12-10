@@ -23,6 +23,8 @@
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const isFib = k => FIBS.indexOf(k) >= 0;
+  const LUCAS = [1, 3, 4, 7, 11, 18, 29, 47, 76, 123, 199, 322, 521, 843, 1364];
+  const isLucas = k => LUCAS.indexOf(k) >= 0;
   const isGold = d => Math.abs(d - GOLD) < 1e-6;
 
   function fitCanvas(cv) {
@@ -95,16 +97,46 @@
     return arr.slice(0, k);
   }
 
-  // 바깥쪽 씨앗의 가까운 이웃 번호 차 두 가지(= 바깥에 보이는 두 나선의 수)
+  // 바깥쪽 씨앗의 가까운 이웃 번호 차 두 가지(= 바깥에 보이는 두 나선의 수).
+  // 둘째는 첫째와 방향이 엇갈리는 것만 고른다(같은 나선 위의 더 먼 씨앗, 예: 131과 262는 한 무리)
   function rimFamilies(P) {
     const i = Math.max(2, Math.round(P.N * 0.93));
-    const out = [];
-    for (const [, j] of nearest(P, i, 6)) {
-      const d = Math.abs(j - i);
-      if (out.indexOf(d) < 0) out.push(d);
-      if (out.length === 2) break;
+    let k1 = 0, ux = 0, uy = 0;
+    for (const [, j] of nearest(P, i, 12)) {
+      const k = Math.abs(j - i), vx = P.x[j] - P.x[i], vy = P.y[j] - P.y[i], L = Math.hypot(vx, vy) || 1;
+      if (!k1) { k1 = k; ux = vx / L; uy = vy / L; continue; }
+      if (k % k1 === 0 || Math.abs(ux * vy - uy * vx) / L < 0.35) continue;
+      return [k1, k].sort((a, b) => a - b);
     }
-    return out.sort((a, b) => a - b);
+    return [k1];
+  }
+
+  // 나선 보이기: 씨앗마다 번호가 더 큰(바깥쪽) 가장 가까운 이웃을 시계 방향 쪽에서 하나, 반대쪽에서 하나 잇는다.
+  // 이어진 선이 그대로 두 방향의 나선이 된다. 가운데에서 바깥으로 가며 나선 수가 바뀌는 모습도 보인다.
+  function spiralLinks(P, maxD) {
+    const cell = maxD, R = Math.sqrt(P.N) + 2, M = Math.ceil(2 * R / cell) + 1;
+    const head = new Int32Array(M * M).fill(-1), next = new Int32Array(P.N + 1).fill(-1);
+    for (let n = 1; n <= P.N; n++) {
+      const k = Math.floor((P.x[n] + R) / cell) * M + Math.floor((P.y[n] + R) / cell);
+      next[n] = head[k]; head[k] = n;
+    }
+    const cw = new Int32Array(P.N + 1), ccw = new Int32Array(P.N + 1), m2 = maxD * maxD;
+    for (let i = 2; i <= P.N; i++) {
+      const gx = Math.floor((P.x[i] + R) / cell), gy = Math.floor((P.y[i] + R) / cell);
+      let b1 = m2, b2 = m2;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        const X = gx + dx, Y = gy + dy;
+        if (X < 0 || Y < 0 || X >= M || Y >= M) continue;
+        for (let j = head[X * M + Y]; j !== -1; j = next[j]) {
+          if (j <= i) continue;
+          const ddx = P.x[j] - P.x[i], ddy = P.y[j] - P.y[i], d2 = ddx * ddx + ddy * ddy;
+          const c = P.x[i] * P.y[j] - P.y[i] * P.x[j];
+          if (c > 0) { if (d2 < b1) { b1 = d2; cw[i] = j; } }
+          else if (c < 0) { if (d2 < b2) { b2 = d2; ccw[i] = j; } }
+        }
+      }
+    }
+    return { cw, ccw };
   }
 
   // 각도가 분수 p/q바퀴에 아주 가까워서 씨앗 N개 안에서 곧은 바큇살 q줄로 보이는지
@@ -217,28 +249,21 @@
     const playBtn = $('#sun-play'), bigBtn = $('#sun-big'), pickBtn = $('#sun-pick');
     const player = $('#sun-player'), backBtn = $('#sun-back'), fwdBtn = $('#sun-fwd'), numIn = $('#sun-angle-num');
     const speedBtns = $$('[data-speed]', player);
-    const presetBox = $('#sun-presets'), spiralBox = $('#sun-spiral');
+    const presetBox = $('#sun-presets'), spiralBtn = $('#sun-spiral');
 
     const PRESETS = [
       { label: '90°', v: 90 }, { label: '99.50°', v: 360 / (3 + 1 / PHI) }, { label: '120°', v: 120 }, { label: '135°', v: 135 },
       { label: '137.4°', v: 137.4 }, { label: '황금각 137.51°', v: GOLD }, { label: '137.6°', v: 137.6 }, { label: '144°', v: 144 }
     ];
-    const SPIRALS = [0, 8, 13, 20, 21, 34, 55, 89];
-
+    // spiral: 0 끄기, -1 바깥에 보이는 두 나선(파랑·분홍), k > 0 n번과 n+k번 잇기(수학 이야기 3에서 보냄)
     const st = { deg: GOLD, N: 5000, big: false, pick: false, picked: 0, spiral: 0, anim: null, speed: 1 };
-    let P = null, gap = 0, goldGap = 0, goldN = 0, fams = [], sp = null;
+    let P = null, gap = 0, goldGap = 0, goldN = 0, fams = [], sp = null, links = null;
 
     PRESETS.forEach(p => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'chip'; b.textContent = p.label;
       b.addEventListener('click', () => setDeg(p.v));
       p.btn = b; presetBox.appendChild(b);
-    });
-    SPIRALS.forEach(k => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'chip'; b.textContent = k ? String(k) : '끄기';
-      b.addEventListener('click', () => setSpiral(k));
-      b.dataset.k = k; spiralBox.appendChild(b);
     });
 
     function recompute() {
@@ -247,6 +272,7 @@
       if (goldN !== st.N) { goldGap = minGap(place(st.N, GOLD), SKIP); goldN = st.N; }
       fams = rimFamilies(P);
       sp = spokes(st.deg, st.N);
+      links = null;   // 나선 보이기를 켤 때 계산한다
       if (st.picked > st.N) st.picked = 0;
     }
 
@@ -329,9 +355,46 @@
       const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 16;
       const upto = st.anim ? st.anim.n : P.N;
       const seedR = st.big ? Math.max(0.02, gap / 2 * 0.98) : 0.55;
-      const families = st.spiral ? [{ k: st.spiral, color: COL_A, alpha: 0.85 }] : null;
+      let families = null;
+      if (st.spiral > 0) families = [{ k: st.spiral, color: COL_A, alpha: 0.85 }];
       const fitN = st.anim ? clamp(Math.ceil(upto * 1.25), 30, P.N) : 0;   // 처음 몇 개는 크게, 놓을수록 점점 멀리
-      const s = drawSun(ctx, cx, cy, R, P, { upto, seedR, families, fitN });
+      const showLinks = st.spiral < 0 && !sp;
+      const s = drawSun(ctx, cx, cy, R, P, { upto, seedR, families, fitN, dim: showLinks });
+      if (showLinks) {
+        if (!links) links = spiralLinks(P, 3.2);
+        // 바깥 테두리의 첫째 나선(fams[0])이 감기는 쪽을 파랑으로
+        const i0 = Math.max(2, Math.round(P.N * 0.93)), j0 = Math.min(P.N, i0 + fams[0]);
+        const blueCw = P.x[i0] * P.y[j0] - P.y[i0] * P.x[j0] > 0;
+        const sets = [[links.cw, blueCw ? COL_A : COL_B], [links.ccw, blueCw ? COL_B : COL_A]];
+        // 모든 나선은 옅게
+        ctx.lineWidth = clamp(s * 0.2, 1, 2.4);
+        ctx.globalAlpha = P.N > 2000 ? 0.45 : 0.7;
+        sets.forEach(([to, col]) => {
+          ctx.strokeStyle = col;
+          ctx.beginPath();
+          for (let i = 2; i <= upto; i++) {
+            const j = to[i];
+            if (!j || j > upto) continue;
+            ctx.moveTo(cx + P.x[i] * s, cy + P.y[i] * s);
+            ctx.lineTo(cx + P.x[j] * s, cy + P.y[j] * s);
+          }
+          ctx.stroke();
+        });
+        // 맨 바깥 씨앗에서 시작해 바깥 나선 두 무리(fams)를 하나씩 굵게: '나선 하나'가 어떻게 생겼는지
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = clamp(s * 0.45, 2.5, 4);
+        ctx.lineJoin = 'round';
+        fams.forEach((k, f) => {
+          ctx.strokeStyle = f ? COL_B : COL_A;
+          ctx.beginPath();
+          let i = upto;
+          ctx.moveTo(cx + P.x[i] * s, cy + P.y[i] * s);
+          while (i - k >= 1 && Math.hypot(P.x[i] - P.x[i - k], P.y[i] - P.y[i - k]) <= 3.2) {
+            i -= k; ctx.lineTo(cx + P.x[i] * s, cy + P.y[i] * s);
+          }
+          ctx.stroke();
+        });
+      }
 
       // 하나씩 놓는 중: 가장 최근 씨앗까지 팔을 그리고, 앞 씨앗에서 돈 각도를 표시
       if (st.anim && upto <= 40 && upto >= 2) {
@@ -404,7 +467,8 @@
       } else if (isGold(st.deg)) {
         status.innerHTML = '<strong>황금각</strong>이에요. 씨앗이 빈틈없이 고르게 퍼지고, ' + fams[0] + '개와 ' + fams[1] + '개의 나선이 보여요.';
       } else if (sc >= 90) {
-        status.innerHTML = '씨앗이 꽤 고르게 퍼졌어요. 바깥에 나선 ' + fams[0] + '개와 ' + fams[1] + '개가 보여요.';
+        status.innerHTML = '씨앗이 꽤 고르게 퍼졌어요. 바깥에 나선 ' + fams.join('개와 ') + '개가 보여요.' +
+          (fams.length === 2 && isLucas(fams[0]) && isLucas(fams[1]) && !isFib(fams[1]) ? ' 피보나치 수가 아니라 <strong>루카스 수</strong>예요.' : '');
       } else if (sc >= 40) {
         status.innerHTML = '바깥으로 갈수록 나선 사이에 <strong>빈틈</strong>이 생겨요. 씨앗을 늘리면 빈틈이 더 커져요.';
       } else {
@@ -421,7 +485,7 @@
       turnOut.textContent = (isGold(st.deg) ? '황금각 · ' : '') + '한 바퀴의 ' + x.toFixed(5) + '배' +
         (sp && sp.q > 1 ? ' = ' + sp.p + '/' + sp.q + '바퀴' : '');
       PRESETS.forEach(p => p.btn.setAttribute('aria-pressed', String(Math.abs(p.v - st.deg) < 1e-6)));
-      $$('button', spiralBox).forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.k) === st.spiral)));
+      spiralBtn.setAttribute('aria-pressed', String(st.spiral !== 0));
       nSlider.value = st.N; nOut.textContent = st.N;
       bigBtn.setAttribute('aria-pressed', String(st.big));
       pickBtn.setAttribute('aria-pressed', String(st.pick));
@@ -434,10 +498,17 @@
         '<div style="margin-top:8px">';
       if (sp && sp.q > 1) html += '바큇살 <b>' + sp.q + '</b>줄 (' + sp.p + '/' + sp.q + '바퀴)';
       else if (sp) html += '씨앗이 한 줄로 늘어섰어요';
-      else html += '바깥에 보이는 나선 <b>' + fams[0] + '</b>개와 <b>' + fams[1] + '</b>개' +
-        (isFib(fams[0]) && isFib(fams[1]) ? ' <span class="good">피보나치 수</span>' : '');
+      else {
+        const on = st.spiral < 0, c = (k, i) => on ? '<b style="color:' + (i ? COL_B : COL_A) + '">' + (i ? '분홍 ' : '파랑 ') + k + '</b>' : '<b>' + k + '</b>';
+        const two = fams.length === 2;
+        html += '바깥에 보이는 나선 ' + fams.map(c).join('개와 ') + '개' +
+          (two && isFib(fams[0]) && isFib(fams[1]) ? ' <span class="good">피보나치 수</span>'
+            : two && isLucas(fams[0]) && isLucas(fams[1]) ? ' <span class="good">루카스 수</span>' : '');
+      }
       html += '</div>';
-      if (st.spiral) {
+      if (st.spiral < 0 && sp) html += '<div style="margin-top:6px;color:var(--ink-3)">바큇살로 늘어서서 나선이 생기지 않아요.</div>';
+      else if (st.spiral < 0) html += '<div style="margin-top:6px;color:var(--ink-3)">굵은 선은 맨 바깥 씨앗에서 시작한 나선 하나씩이에요. 옅은 선은 씨앗마다 바깥쪽 가장 가까운 이웃을 양쪽으로 이은 거예요.</div>';
+      if (st.spiral > 0) {
         html += '<div style="margin-top:6px">나선 잇기 k = <b>' + st.spiral + '</b>: n번과 n+' + st.spiral + '번을 이었어요. ' +
           (isFib(st.spiral) ? '피보나치 수라 매끄러운 나선이 ' + st.spiral + '개 생겨요.' : '피보나치 수가 아니라 선이 엉뚱한 방향으로 뻗어요.') + '</div>';
       }
@@ -479,6 +550,7 @@
     backBtn.addEventListener('click', () => stepAnim(-1));
     fwdBtn.addEventListener('click', () => stepAnim(1));
     speedBtns.forEach(b => b.addEventListener('click', () => { st.speed = parseFloat(b.dataset.speed); syncPlayer(); }));
+    spiralBtn.addEventListener('click', () => setSpiral(st.spiral ? 0 : -1));
     bigBtn.addEventListener('click', () => setBig(!st.big));
     pickBtn.addEventListener('click', () => setPick(!st.pick));
     cv.addEventListener('pointerdown', e => {
@@ -491,17 +563,6 @@
       st.picked = bd < 2.5 ? best : 0;
       update();
     });
-
-    // 따라 해 보기 단추
-    $$('#try-angle [data-go]').forEach(b => b.addEventListener('click', () => {
-      const g = b.dataset.go;
-      if (g === 'play') { if (!isGold(st.deg)) setDeg(GOLD); startAnim(); }
-      else if (g === 'play-here') { if (st.pick) setPick(false); startAnim(); }
-      else if (g === 'gold') setDeg(GOLD);
-      else if (g === 'big') setBig(true);
-      else if (g === 'pick') { setPick(true); }
-      else setDeg(parseFloat(g));
-    }));
 
     recompute(); update(); syncPlayer();
 
@@ -884,12 +945,6 @@
     }));
     gSlider.addEventListener('input', () => setG(parseFloat(gSlider.value)));
     speedBtns.forEach(b => b.addEventListener('click', () => { gs.speed = Number(b.dataset.gspeed); updateUI(); }));
-    $$('#try-grow [data-ggo]').forEach(b => b.addEventListener('click', () => {
-      const v = b.dataset.ggo;
-      if (v === 'start') { gs.mode = 'ramp'; gs.ramp = Object.assign({}, RAMP0); }
-      else { gs.mode = 'fix'; gs.Gfix = parseFloat(v); gSlider.value = v; }
-      reset(); render(); play();
-    }));
     document.addEventListener('visibilitychange', () => { if (document.hidden && gs.playing) pause(); });
 
     reset(); render();

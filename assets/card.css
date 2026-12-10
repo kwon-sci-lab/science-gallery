@@ -867,7 +867,7 @@ input[type="range"]:disabled { opacity: .4; cursor: default; }
 
 .ex-tabs .ex-sec { margin-top: 28px; }
 .ex-tabs .ex-sec[data-tab] { margin-top: 56px; }
-.ex-tabs .ex-sec, .ex-tabs .math-card, .ex-tabs .sim { scroll-margin-top: 132px; }
+.ex-tabs .ex-sec, .ex-tabs .math-card, .ex-tabs .sim, .ex-tabs .story { scroll-margin-top: 132px; }
 
 /* 고정된 메뉴만큼 그림 칸도 아래에 붙인다 */
 .ex-tabs #sun-canvas, .ex-tabs #grow-canvas { max-height: calc(100vh - 200px); }

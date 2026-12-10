@@ -2,6 +2,7 @@
   1-3 해바라기 황금각 — 수학과학관 전시 틀의 첫 견본(2026-12-09)
   들어가며: 황금각 해바라기에서 두 방향 나선을 켜고 번호를 붙여 센다.
   해 보기 ①: n번째 씨앗을 각도 n×α, 반지름 √n에 놓는다(보겔 모형, 1979). α를 바꿔 본다.
+             놓는 차례: 가운데부터(번호 차례) 또는 가장자리부터(실제 해바라기에서 꽃이 생기는 차례, 2026-12-11).
   수학 이야기: 분수 사다리 그림, 나선 수 띠 그림(나선 수로 각도 읽기), 반지름 n과 √n 비교 그림.
   해 보기 ②: 새 싹은 반지름 1인 원(생장점 가장자리)에서 앞선 싹들이 미는 힘 Σ1/d³가 가장 작은 곳에 생긴다.
              싹 하나가 생길 때마다 모든 싹의 반지름이 e^G 배가 된다(두아디·쿠데르 1992의 생각을 따른 모형).
@@ -200,21 +201,24 @@
     return null;
   }
 
-  // 해바라기 그리기. o: { upto, seedR(c 단위), families: [{k, color, maxD}], dim }
+  // 해바라기 그리기. o: { from, upto, seedR(c 단위), families: [{k, color, maxD}], dim, grow }
+  // from~upto번 씨앗만 그린다. grow(n): 0~1, 1보다 작으면 막 생긴 싹(작게, 연두색) — 실제 순서 보기에서 쓴다
+  const YOUNG = '#c0eb75';
   function drawSun(ctx, cx, cy, R, P, o) {
     o = o || {};
-    const n1 = o.upto == null ? P.N : o.upto;
+    const n0 = o.from || 1, n1 = o.upto == null ? P.N : o.upto;
     const s = R / (Math.sqrt(o.fitN || P.N) + 0.9);   // fitN: 이만큼의 씨앗이 화면에 꽉 차게(하나씩 놓을 때 크게 보이려고)
     const rad = Math.max(0.6, (o.seedR || 0.55) * s);
     ctx.globalAlpha = o.dim ? 0.45 : 1;
-    for (let b = 0; b < 32; b++) {
-      ctx.fillStyle = SEED_COLORS[b];
+    for (let b = o.grow ? -1 : 0; b < 32; b++) {
+      ctx.fillStyle = b < 0 ? YOUNG : SEED_COLORS[b];
       ctx.beginPath();
-      for (let n = 1; n <= n1; n++) {
-        if (Math.min(31, Math.floor(Math.sqrt(n / P.N) * 32)) !== b) continue;
-        const X = cx + P.x[n] * s, Y = cy + P.y[n] * s;
-        ctx.moveTo(X + rad, Y);
-        ctx.arc(X, Y, rad, 0, TAU);
+      for (let n = n0; n <= n1; n++) {
+        const g = o.grow ? o.grow(n) : 1;
+        if ((g < 1 ? -1 : Math.min(31, Math.floor(Math.sqrt(n / P.N) * 32))) !== b) continue;
+        const X = cx + P.x[n] * s, Y = cy + P.y[n] * s, r = Math.max(g < 1 ? 1 : 0.6, rad * g);
+        ctx.moveTo(X + r, Y);
+        ctx.arc(X, Y, r, 0, TAU);
       }
       ctx.fill();
     }
@@ -225,7 +229,7 @@
       ctx.globalAlpha = f.alpha || 0.9;
       ctx.beginPath();
       const md2 = f.maxD ? f.maxD * f.maxD : Infinity;
-      for (let n = 1; n + f.k <= n1; n++) {
+      for (let n = n0; n + f.k <= n1; n++) {
         const j = n + f.k, dx = P.x[j] - P.x[n], dy = P.y[j] - P.y[n];
         if (dx * dx + dy * dy > md2) continue;
         ctx.moveTo(cx + P.x[n] * s, cy + P.y[n] * s);
@@ -303,7 +307,7 @@
     const nSlider = $('#sun-n'), nOut = $('#sun-n-out');
     const playBtn = $('#sun-play'), bigBtn = $('#sun-big'), pickBtn = $('#sun-pick');
     const player = $('#sun-player'), backBtn = $('#sun-back'), fwdBtn = $('#sun-fwd'), numIn = $('#sun-angle-num');
-    const speedBtns = $$('[data-speed]', player);
+    const speedBtns = $$('[data-speed]', player), endBtn = $('#sun-end'), orderBtns = $$('#try-angle [data-order]'), legend = $('#sun-legend');
     const presetBox = $('#sun-presets'), spiralBtn = $('#sun-spiral');
 
     const PRESETS = [
@@ -311,8 +315,9 @@
       { label: '137.4°', v: 137.4 }, { label: '황금각 137.51°', v: GOLD }, { label: '137.6°', v: 137.6 }, { label: '144°', v: 144 }
     ];
     // spiral: 0 끄기, -1 바깥에 보이는 두 나선(파랑·분홍), k > 0 n번과 n+k번 잇기(수학 이야기 3에서 보냄)
-    const st = { deg: GOLD, N: 5000, big: false, pick: false, picked: 0, spiral: 0, anim: null, speed: 1 };
-    let P = null, gap = 0, goldGap = 0, goldN = 0, fams = [], sp = null, links = null;
+    // order: 'num' 가운데부터(번호 차례), 'real' 가장자리부터(실제 해바라기에서 꽃이 생기는 차례)
+    const st = { deg: GOLD, N: 5000, big: false, pick: false, picked: 0, spiral: 0, anim: null, speed: 1, order: 'num' };
+    let P = null, gap = 0, goldGap = 0, goldN = 0, fams = [], sp = null, links = null, ring = null, ringMax = 0;
 
     function getLinks() { if (!links) links = spiralLinks(P, 3.2); return links; }
     function famSide(k) { return sideOf(P, k); }
@@ -332,6 +337,11 @@
       sp = spokes(st.deg, st.N);
       links = null;   // 나선 보이기를 켤 때 계산한다
       if (st.picked > st.N) st.picked = 0;
+      // 실제 순서 보기: 씨앗마다 가장자리에서 몇 걸음째 고리인지(0 = 맨 바깥)
+      ring = new Int16Array(st.N + 1);
+      const Rm = Math.sqrt(st.N);
+      for (let n = 1; n <= st.N; n++) ring[n] = Math.floor((Rm - Math.sqrt(n)) / BAND);
+      ringMax = ring[1];
     }
 
     function setDeg(d) {
@@ -351,13 +361,34 @@
        ⏸로 멈추고, ◀ 하나 / 하나 ▶로 한 개씩 넘겨 볼 수 있다 */
     const RAMP_C = 10;
     function rate(n) { return 1.5 * st.speed * Math.max(1, Math.pow(n / RAMP_C, 1.5)); }
+
+    /* 실제 순서 보기(2026-12-11 선생님: "실제 순서 보기도 만들어 줘")
+       실제 해바라기는 꽃을 만드는 고리 모양 띠가 가장자리에서 가운데로 좁혀 들어오며 꽃의 싹을 만든다
+       (Hernández & Green 1993, Palmer 연구진 재인용). 그래서 이 보기는 같은 무늬를 바깥 고리부터 생기게 그린다.
+       - 한 걸음 = 띠가 BAND(씨앗 줄 사이 간격쯤, c 단위)만큼 들어온다. 그 고리의 싹은 한꺼번에 그린다.
+         띠 안에서 어느 싹이 먼저 생기는지는 나타내지 않으려는 것이다(거베라에서는 여럿이 거의 함께: Zhang 2021).
+       - 막 생긴 싹은 작게(연두색) 그리고 2.5걸음 동안 다 자란 크기로 키운다. 크기·띠 폭·빠르기는 실제를 잰 값이 아니다.
+       - '보통'은 처음 3걸음을 1초에 한 걸음, 그다음은 점점 빠르게(씨앗 5000개에 약 11초) */
+    const BAND = 1.65, GROW = 2.5;
+    function rateReal(f) { return st.speed * Math.max(1, (f + 1) / 3); }
+    function ringsBorn(f) { return f < 0.5 ? 0 : Math.min(ringMax + 1, Math.floor(f - 0.5) + 1); }   // 생긴 고리 수
+    function bornFrom(c) { let lo = st.N + 1; while (lo > 1 && ring[lo - 1] < c) lo--; return lo; }   // 생긴 씨앗: lo번~N번
+    function growOf(n, f) { return Math.min(1, 0.4 + 0.6 * (f - ring[n] - 0.5) / GROW); }
+
     function syncPlayer() {
-      const a = st.anim;
+      const a = st.anim, real = st.order === 'real';
       player.classList.toggle('is-idle', !a);
-      playBtn.textContent = !a ? '▶ 하나씩 놓기' : a.playing ? '⏸ 잠깐 멈춤' : '▶ 이어서';
-      backBtn.disabled = !a || a.n <= 1;
-      fwdBtn.disabled = !a || a.n >= st.N;
+      playBtn.textContent = !a ? (real ? '▶ 가장자리부터 생기기' : '▶ 하나씩 놓기') : a.playing ? '⏸ 잠깐 멈춤' : '▶ 이어서';
+      backBtn.textContent = real ? '◀ 한 걸음' : '◀ 하나';
+      fwdBtn.textContent = real ? '한 걸음 ▶' : '하나 ▶';
+      backBtn.setAttribute('aria-label', real ? '띠를 한 걸음 바깥으로 되돌리기' : '씨앗 하나 빼기');
+      fwdBtn.setAttribute('aria-label', real ? '띠를 한 걸음 가운데로 옮기기' : '씨앗 하나 더 놓기');
+      endBtn.textContent = real ? '다 생기기 ⏭' : '다 놓기 ⏭';
+      if (a && a.real) { backBtn.disabled = a.c <= 0; fwdBtn.disabled = a.c > ringMax; }
+      else { backBtn.disabled = !a || a.n <= 1; fwdBtn.disabled = !a || a.n >= st.N; }
       speedBtns.forEach(b => b.setAttribute('aria-pressed', String(parseFloat(b.dataset.speed) === st.speed)));
+      orderBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.order === st.order)));
+      legend.hidden = !real;   // 그림 설명은 조절 막대 아래에(그림 위에 두면 휴대폰에서 씨앗을 가린다)
     }
     function loop() {
       const a = st.anim, tok = a.tok = (a.tok || 0) + 1;
@@ -366,6 +397,16 @@
         if (st.anim !== a || !a.playing || a.tok !== tok) return;
         const dt = Math.min(0.1, Math.max(0, (ts - a.last) / 1000));
         a.last = ts;
+        if (a.real) {
+          // 띠가 계속 움직이고 싹이 자라므로 매번 그린다
+          a.f += rateReal(a.f) * dt;
+          if (a.f >= ringMax + 0.5 + GROW) { stopAnim(); update(); return; }
+          const c = ringsBorn(a.f);
+          if (c !== a.c) { a.c = c; syncPlayer(); setStatus(); }
+          draw();
+          requestAnimationFrame(tick);
+          return;
+        }
         a.f += rate(a.f) * dt;
         if (a.f >= st.N) { stopAnim(); update(); return; }
         const n = Math.floor(a.f);
@@ -374,9 +415,14 @@
       });
     }
     function startAnim() {
-      st.anim = { n: 1, f: 1, playing: true };
+      st.anim = st.order === 'real' ? { real: true, f: 0, c: 0, playing: true } : { n: 1, f: 1, playing: true };
       syncPlayer(); draw(); setStatus();
       loop();
+    }
+    function setOrder(o) {
+      if (st.order === o) return;
+      st.order = o;
+      stopAnim(); update(); syncPlayer();
     }
     function stopAnim() {
       if (!st.anim) return;
@@ -386,14 +432,16 @@
     function pauseAnim() {
       const a = st.anim;
       if (!a || !a.playing) return;
-      a.playing = false; a.f = a.n;
+      a.playing = false;
+      if (!a.real) a.f = a.n;
       syncPlayer(); setStatus();
     }
     function resumeAnim() {
       const a = st.anim;
       if (!a || a.playing) return;
-      if (a.n >= st.N) { stopAnim(); update(); return; }
-      a.playing = true; a.f = a.n;
+      if (a.real ? a.f >= ringMax + 0.5 + GROW : a.n >= st.N) { stopAnim(); update(); return; }
+      a.playing = true;
+      if (!a.real) a.f = a.n;
       syncPlayer(); setStatus();
       loop();
     }
@@ -401,23 +449,52 @@
       const a = st.anim;
       if (!a) return;
       a.playing = false;
-      a.n = a.f = clamp(a.n + d, 1, st.N);
+      if (a.real) {
+        // 한 걸음: 고리 하나가 막 생긴 때로 맞춘다(0걸음 = 띠가 가장자리에 있고 싹은 아직 없다)
+        a.c = clamp(a.c + d, 0, ringMax + 1);
+        a.f = a.c ? a.c - 0.5 : 0;
+      } else a.n = a.f = clamp(a.n + d, 1, st.N);
       syncPlayer(); draw(); setStatus();
     }
 
+    // 실제 순서 보기의 바탕: 머리 테두리, 아직 싹이 없는 매끈한 가운데, 꽃을 만드는 띠(초록)
+    const BAND_COL = '140,233,154';
+    function drawBand(ctx, cx, cy, s, f) {
+      const Rm = Math.sqrt(P.N), head = Rm + 0.9, rc = Rm - f * BAND;   // rc: 띠 가운데(c 단위)
+      const half = Math.max(BAND / 2, 4 / s);   // 씨앗이 많아 그림이 작아져도 띠는 8px 넘게 보이게
+      const rin = clamp(rc - half, 0, head), rout = clamp(rc + half, 0, head);
+      ctx.strokeStyle = 'rgba(233,236,245,.3)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, head * s, 0, TAU); ctx.stroke();
+      if (rin > 0) {
+        ctx.fillStyle = 'rgba(233,236,245,.08)';
+        ctx.beginPath(); ctx.arc(cx, cy, rin * s, 0, TAU); ctx.fill();
+      }
+      if (rout > 0) {
+        ctx.fillStyle = 'rgba(' + BAND_COL + ',.3)';
+        ctx.beginPath(); ctx.arc(cx, cy, rout * s, 0, TAU);
+        if (rin > 0) ctx.arc(cx, cy, rin * s, 0, TAU, true);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(' + BAND_COL + ',.75)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(cx, cy, rout * s, 0, TAU); ctx.stroke();
+        if (rin > 0) { ctx.beginPath(); ctx.arc(cx, cy, rin * s, 0, TAU); ctx.stroke(); }
+      }
+    }
     function draw() {
       const { ctx, w, h } = fitCanvas(cv);
       if (w < 20 || h < 20) return;   // 숨은 탭의 그림은 그리지 않는다
       ctx.fillStyle = SCREEN;
       ctx.fillRect(0, 0, w, h);
       const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 16;
-      const upto = st.anim ? st.anim.n : P.N;
+      const a = st.anim, real = !!(a && a.real), num = !!(a && !a.real);
+      const upto = num ? a.n : P.N;
+      const from = real ? bornFrom(a.c) : 1;
       const seedR = st.big ? Math.max(0.02, gap / 2 * 0.98) : 0.55;
       let families = null;
       if (st.spiral > 0) families = [{ k: st.spiral, color: COL_A, alpha: 0.85 }];
-      const fitN = st.anim ? clamp(Math.ceil(upto * 1.25), 30, P.N) : 0;   // 처음 몇 개는 크게, 놓을수록 점점 멀리
+      const fitN = num ? clamp(Math.ceil(upto * 1.25), 30, P.N) : 0;   // 처음 몇 개는 크게, 놓을수록 점점 멀리
       const showLinks = st.spiral < 0 && !sp;
-      const s = drawSun(ctx, cx, cy, R, P, { upto, seedR, families, fitN, dim: showLinks });
+      if (real) drawBand(ctx, cx, cy, R / (Math.sqrt(P.N) + 0.9), a.f);
+      const s = drawSun(ctx, cx, cy, R, P, { from, upto, seedR, families, fitN, dim: showLinks, grow: real ? n => growOf(n, a.f) : null });
       if (showLinks) {
         const L = getLinks();
         // 색 = 감기는 방향. 파랑: 바깥 이웃이 시계 반대 방향 쪽(한 바퀴를 조금 덜 돈 씨앗), 분홍: 시계 방향 쪽(조금 더 돈 씨앗)
@@ -428,7 +505,7 @@
         sets.forEach(([to, col]) => {
           ctx.strokeStyle = col;
           ctx.beginPath();
-          for (let i = 2; i <= upto; i++) {
+          for (let i = Math.max(2, from); i <= upto; i++) {
             const j = to[i];
             if (!j || j > upto) continue;
             ctx.moveTo(cx + P.x[i] * s, cy + P.y[i] * s);
@@ -441,7 +518,7 @@
         ctx.lineWidth = clamp(s * 0.45, 2.5, 4);
         ctx.lineJoin = 'round';
         const i0 = chainStart(L);
-        if (i0 && i0 <= upto) {
+        if (i0 && i0 <= upto && i0 >= from) {
           sets.forEach(([to, col]) => {
             ctx.strokeStyle = col;
             ctx.beginPath();
@@ -457,7 +534,7 @@
       }
 
       // 하나씩 놓는 중: 가장 최근 씨앗까지 팔을 그리고, 앞 씨앗에서 돈 각도를 표시
-      if (st.anim && upto <= 40 && upto >= 2) {
+      if (num && upto <= 40 && upto >= 2) {
         const n = upto, a1 = Math.atan2(P.y[n - 1], P.x[n - 1]), a2 = Math.atan2(P.y[n], P.x[n]);
         const L = (Math.sqrt(n) + 1.4) * s;
         ctx.lineWidth = 1.5;
@@ -476,7 +553,7 @@
           { size: 14, weight: 800, color: '#ffd43b', align: 'center', baseline: 'middle' });
       }
       // 하나씩 놓는 중에는 가장 최근 씨앗에 늘 동그라미와 번호
-      if (st.anim) {
+      if (num) {
         const n = upto, X = cx + P.x[n] * s, Y = cy + P.y[n] * s, r = Math.max(seedR * s, 0.55 * s) + 4;
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.stroke();
@@ -512,6 +589,15 @@
     }
 
     function setStatus() {
+      if (st.anim && st.anim.real) {
+        const a = st.anim, k = st.N + 1 - bornFrom(a.c);
+        status.innerHTML = !a.c
+          ? '<strong>가장자리부터</strong>: 초록 띠가 꽃을 만드는 띠예요. 아직 생긴 꽃의 싹이 없어요.'
+          : a.playing
+            ? '실제 해바라기처럼 <strong>가장자리부터</strong> 꽃의 싹이 생기는 중이에요. 초록 띠가 가운데로 좁혀 들어와요. 지금까지 <strong>' + k + '개</strong>(모두 ' + st.N + '개).'
+            : '<strong>잠깐 멈췄어요.</strong> 꽃의 싹 <strong>' + k + '개</strong>가 생겼어요(모두 ' + st.N + '개). 바깥 것일수록 먼저 생긴 것이에요. <b>한 걸음 ▶</b>과 <b>◀ 한 걸음</b>으로 띠를 옮겨 보세요.';
+        return;
+      }
       if (st.anim) {
         const a = st.anim;
         status.innerHTML = a.playing
@@ -623,7 +709,8 @@
       startAnim();
       if (!wasPlaying) pauseAnim();
     });
-    $('#sun-end').addEventListener('click', () => { stopAnim(); update(); });
+    endBtn.addEventListener('click', () => { stopAnim(); update(); });
+    orderBtns.forEach(b => b.addEventListener('click', () => setOrder(b.dataset.order)));
     backBtn.addEventListener('click', () => stepAnim(-1));
     fwdBtn.addEventListener('click', () => stepAnim(1));
     speedBtns.forEach(b => b.addEventListener('click', () => { st.speed = parseFloat(b.dataset.speed); syncPlayer(); }));

@@ -979,3 +979,8 @@ input[type="range"]:disabled { opacity: .4; cursor: default; }
 .math-table.g-limits td:first-child { width: 36%; font-weight: 700; color: var(--ink); }
 #g-results .math-table td { font-size: 14px; }
 .math-table th.num { text-align: right; }
+
+/* 1-3 나선 보이기: 선 설명 */
+.readout .spiral-note { margin-top: 8px; color: var(--ink-2); font-size: 13.5px; line-height: 1.6; }
+.readout .spiral-note p { margin: 4px 0 0; }
+.readout .spiral-note b { font-size: inherit; }

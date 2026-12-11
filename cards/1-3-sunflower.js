@@ -114,6 +114,11 @@
 
   // 나선 보이기: 씨앗마다 번호가 더 큰(바깥쪽) 가장 가까운 이웃을 시계 방향 쪽에서 하나, 반대쪽에서 하나 잇는다.
   // 이어진 선이 그대로 두 방향의 나선이 된다. 가운데에서 바깥으로 가며 나선 수가 바뀌는 모습도 보인다.
+  // 바깥으로 가는 몫(반지름 차 ÷ 거리)이 0.34보다 작은 이웃은 잇지 않는다(2026-12-11).
+  // 가장자리 씨앗은 더 바깥 이웃이 없어서 테두리를 따라 옆 씨앗과 이어지며 톱니 모양이 생겼다.
+  // 계산 확인: 제대로 된 나선 이웃은 띠가 바뀌기 직전(번호 67, 187, 508, 1360, 3610)에도 이 몫이 0.380, 0.370, 0.365, 0.362, 0.360.
+  // 씨앗 500·1720·5000개에서 안쪽 이음은 하나도 바뀌지 않고 가장자리 이음만(34, 89, 144개) 빠진다
+  const OUT_MIN = 0.34;
   function spiralLinks(P, maxD) {
     const cell = maxD, R = Math.sqrt(P.N) + 2, M = Math.ceil(2 * R / cell) + 1;
     const head = new Int32Array(M * M).fill(-1), next = new Int32Array(P.N + 1).fill(-1);
@@ -131,6 +136,9 @@
         for (let j = head[X * M + Y]; j !== -1; j = next[j]) {
           if (j <= i) continue;
           const ddx = P.x[j] - P.x[i], ddy = P.y[j] - P.y[i], d2 = ddx * ddx + ddy * ddy;
+          if (d2 >= m2) continue;
+          const ri = Math.hypot(P.x[i], P.y[i]), rj = Math.hypot(P.x[j], P.y[j]);
+          if (rj - ri < OUT_MIN * Math.sqrt(d2)) continue;
           const c = P.x[i] * P.y[j] - P.y[i] * P.x[j];
           if (c > 0) { if (d2 < b1) { b1 = d2; cw[i] = j; } }
           else if (c < 0) { if (d2 < b2) { b2 = d2; ccw[i] = j; } }
@@ -286,12 +294,12 @@
       btnB.setAttribute('aria-pressed', String(st.b));
       if (st.a && st.b) {
         const r = readAngle(GOLD, fam.map(k => [k, sideOf(P, k)])), f = r && fmtRange(r);
-        cap.innerHTML = '파란 나선 <strong>' + fam[0] + '개</strong>, 분홍 나선 <strong>' + fam[1] + '개</strong>. 서로 반대로 감기고, 둘 다 피보나치 수예요. 그것도 이웃한 두 피보나치 수예요.' +
+        cap.innerHTML = '씨앗 ' + P.N + '개에서 파란 나선 <strong>' + fam[0] + '개</strong>, 분홍 나선 <strong>' + fam[1] + '개</strong>. 서로 반대로 감기고, 둘 다 피보나치 수예요. 그것도 이웃한 두 피보나치 수예요.' +
           (f ? ' 이 두 수만 알면 씨앗 사이 각도가 <strong>' + f.lo + '와 ' + f.hi + ' 사이</strong>라는 것을 알 수 있어요(<a href="#m-read">수학 이야기 4</a>).' : '');
       }
-      else if (st.a) cap.innerHTML = '파란 나선은 <strong>' + fam[0] + '개</strong>예요. 테두리의 번호를 따라 세어 보세요.';
-      else if (st.b) cap.innerHTML = '분홍 나선은 <strong>' + fam[1] + '개</strong>예요. 파란 나선과 반대 방향으로 감겨요.';
-      else cap.textContent = '단추를 눌러 나선을 켜 보세요. 바깥 테두리에 나선마다 번호가 붙어요.';
+      else if (st.a) cap.innerHTML = '씨앗 ' + P.N + '개에서 파란 나선은 <strong>' + fam[0] + '개</strong>예요. 테두리의 번호를 따라 세어 보세요.';
+      else if (st.b) cap.innerHTML = '씨앗 ' + P.N + '개에서 분홍 나선은 <strong>' + fam[1] + '개</strong>예요. 파란 나선과 반대 방향으로 감겨요.';
+      else cap.textContent = '씨앗 ' + P.N + '개예요. 단추를 눌러 나선을 켜 보세요. 바깥 테두리에 나선마다 번호가 붙어요.';
       draw();
     }
 
@@ -308,15 +316,16 @@
     const playBtn = $('#sun-play'), bigBtn = $('#sun-big'), pickBtn = $('#sun-pick');
     const player = $('#sun-player'), backBtn = $('#sun-back'), fwdBtn = $('#sun-fwd'), numIn = $('#sun-angle-num');
     const speedBtns = $$('[data-speed]', player), endBtn = $('#sun-end'), orderBtns = $$('#try-angle [data-order]'), legend = $('#sun-legend');
-    const presetBox = $('#sun-presets'), spiralBtn = $('#sun-spiral');
+    const presetBox = $('#sun-presets'), spABtn = $('#sun-sp-a'), spBBtn = $('#sun-sp-b');
 
     const PRESETS = [
       { label: '90°', v: 90 }, { label: '99.50°', v: 360 / (3 + 1 / PHI) }, { label: '120°', v: 120 }, { label: '135°', v: 135 },
       { label: '137.4°', v: 137.4 }, { label: '황금각 137.51°', v: GOLD }, { label: '137.6°', v: 137.6 }, { label: '144°', v: 144 }
     ];
-    // spiral: 0 끄기, -1 바깥에 보이는 두 나선(파랑·분홍), k > 0 n번과 n+k번 잇기(수학 이야기 3에서 보냄)
+    // spA·spB: 파란·분홍 나선 보기(가장 가까운 이웃끼리 잇기, 들어가며처럼 한 색씩 켠다)
+    // spiral: 0 끄기, k > 0 n번과 n+k번 잇기(수학 이야기 3에서 보냄)
     // order: 'num' 가운데부터(번호 차례), 'real' 가장자리부터(실제 해바라기에서 꽃이 생기는 차례)
-    const st = { deg: GOLD, N: 5000, big: false, pick: false, picked: 0, spiral: 0, anim: null, speed: 1, order: 'num' };
+    const st = { deg: GOLD, N: 5000, big: false, pick: false, picked: 0, spA: false, spB: false, spiral: 0, anim: null, speed: 1, order: 'num' };
     let P = null, gap = 0, goldGap = 0, goldN = 0, fams = [], sp = null, links = null, ring = null, ringMax = 0;
 
     function getLinks() { if (!links) links = spiralLinks(P, 3.2); return links; }
@@ -349,7 +358,12 @@
       stopAnim();
       recompute(); update();
     }
-    function setSpiral(k) { st.spiral = k; update(); }
+    function setSpiral(k) { st.spiral = k; if (k) st.spA = st.spB = false; update(); }
+    function toggleSide(side) {
+      st[side] = !st[side];
+      if (st[side]) st.spiral = 0;
+      update();
+    }
     function setBig(on) { st.big = on; update(); }
     function setPick(on) { st.pick = on; if (!on) st.picked = 0; update(); }
 
@@ -492,16 +506,19 @@
       let families = null;
       if (st.spiral > 0) families = [{ k: st.spiral, color: COL_A, alpha: 0.85 }];
       const fitN = num ? clamp(Math.ceil(upto * 1.25), 30, P.N) : 0;   // 처음 몇 개는 크게, 놓을수록 점점 멀리
-      const showLinks = st.spiral < 0 && !sp;
+      const showLinks = (st.spA || st.spB) && !sp;
       if (real) drawBand(ctx, cx, cy, R / (Math.sqrt(P.N) + 0.9), a.f);
       const s = drawSun(ctx, cx, cy, R, P, { from, upto, seedR, families, fitN, dim: showLinks, grow: real ? n => growOf(n, a.f) : null });
       if (showLinks) {
         const L = getLinks();
         // 색 = 감기는 방향. 파랑: 바깥 이웃이 시계 반대 방향 쪽(한 바퀴를 조금 덜 돈 씨앗), 분홍: 시계 방향 쪽(조금 더 돈 씨앗)
-        const sets = [[L.ccw, COL_A], [L.cw, COL_B]];
-        // 모든 나선은 옅게
-        ctx.lineWidth = clamp(s * 0.2, 1, 2.4);
-        ctx.globalAlpha = P.N > 2000 ? 0.45 : 0.7;
+        // 2026-12-11 선생님: "실제 해보기에서의 나선은 아무런 규칙이 안 보여"
+        // → 두 색을 옅게 겹쳐 그리면 그물처럼 보여서, 들어가며처럼 한 색씩 켜고 진하게 그린다
+        const sets = [];
+        if (st.spA) sets.push([L.ccw, COL_A]);
+        if (st.spB) sets.push([L.cw, COL_B]);
+        ctx.lineWidth = clamp(s * 0.22, 1.2, 2.6);
+        ctx.globalAlpha = sets.length > 1 ? 0.75 : 0.9;
         sets.forEach(([to, col]) => {
           ctx.strokeStyle = col;
           ctx.beginPath();
@@ -513,19 +530,22 @@
           }
           ctx.stroke();
         });
-        // 굵은 선: 가운데 씨앗 하나에서 옅은 선을 그대로 따라 바깥까지 간 나선 하나씩(가까운 이웃만 잇는다)
+        // 굵은 선: 가운데 씨앗 하나에서 가는 선을 그대로 따라 바깥까지 간 나선 하나씩(가까운 이웃만 잇는다).
+        // 진한 가는 선 위에서도 보이게 어두운 테를 두른다
         ctx.globalAlpha = 1;
-        ctx.lineWidth = clamp(s * 0.45, 2.5, 4);
         ctx.lineJoin = 'round';
-        const i0 = chainStart(L);
+        const i0 = chainStart(L), bw = clamp(s * 0.45, 2.5, 4);
         if (i0 && i0 <= upto && i0 >= from) {
           sets.forEach(([to, col]) => {
-            ctx.strokeStyle = col;
-            ctx.beginPath();
-            chainPath(to, i0, upto).forEach((i, t) => {
-              if (t) ctx.lineTo(cx + P.x[i] * s, cy + P.y[i] * s); else ctx.moveTo(cx + P.x[i] * s, cy + P.y[i] * s);
+            const path = chainPath(to, i0, upto);
+            [[SCREEN, bw + 4], [col, bw]].forEach(([c, lw]) => {
+              ctx.strokeStyle = c; ctx.lineWidth = lw;
+              ctx.beginPath();
+              path.forEach((i, t) => {
+                if (t) ctx.lineTo(cx + P.x[i] * s, cy + P.y[i] * s); else ctx.moveTo(cx + P.x[i] * s, cy + P.y[i] * s);
+              });
+              ctx.stroke();
             });
-            ctx.stroke();
           });
           // 출발한 씨앗
           ctx.fillStyle = '#ffffff';
@@ -631,7 +651,8 @@
       turnOut.textContent = (isGold(st.deg) ? '황금각 · ' : '') + '한 바퀴의 ' + x.toFixed(5) + '배' +
         (sp && sp.q > 1 ? ' = ' + sp.p + '/' + sp.q + '바퀴' : '');
       PRESETS.forEach(p => p.btn.setAttribute('aria-pressed', String(Math.abs(p.v - st.deg) < 1e-6)));
-      spiralBtn.setAttribute('aria-pressed', String(st.spiral !== 0));
+      spABtn.setAttribute('aria-pressed', String(st.spA));
+      spBBtn.setAttribute('aria-pressed', String(st.spB));
       nSlider.value = st.N; nOut.textContent = st.N;
       bigBtn.setAttribute('aria-pressed', String(st.big));
       pickBtn.setAttribute('aria-pressed', String(st.pick));
@@ -645,8 +666,8 @@
       if (sp && sp.q > 1) html += '바큇살 <b>' + sp.q + '</b>줄 (' + sp.p + '/' + sp.q + '바퀴)';
       else if (sp) html += '씨앗이 한 줄로 늘어섰어요';
       else {
-        // 나선 보이기를 켜면 색(감기는 방향)을 붙이고 파랑부터
-        const on = st.spiral < 0, two = fams.length === 2;
+        // 나선 보기를 켜면 색(감기는 방향)을 붙이고 파랑부터
+        const on = st.spA || st.spB, two = fams.length === 2;
         const list = fams.map(k => [k, on ? famSide(k) : -1]);
         if (on) list.sort((p, q) => p[1] - q[1]);
         const c = ([k, side]) => side < 0 ? '<b>' + k + '</b>개' : side === 2 ? '감기지 않고 곧게 뻗은 줄 <b>' + k + '</b>개'
@@ -656,19 +677,24 @@
             : two && isLucas(fams[0]) && isLucas(fams[1]) ? ' <span class="good">루카스 수</span>' : '');
       }
       html += '</div>';
-      if (st.spiral < 0 && sp) html += '<div style="margin-top:6px;color:var(--ink-3)">바큇살로 늘어서서 나선이 생기지 않아요.</div>';
-      else if (st.spiral < 0) {
+      const spOn = st.spA || st.spB;
+      if (spOn && sp) html += '<div style="margin-top:6px;color:var(--ink-3)">바큇살로 늘어서서 나선이 생기지 않아요.</div>';
+      else if (spOn) {
         const L = getLinks(), i0 = chainStart(L);
-        const a = i0 ? chainSteps(chainPath(L.ccw, i0, P.N)) : [], b = i0 ? chainSteps(chainPath(L.cw, i0, P.N)) : [];
         const blue = '<b style="color:' + COL_A + '">파랑</b>', pink = '<b style="color:' + COL_B + '">분홍</b>';
+        const chains = [];
+        if (st.spA) chains.push([blue, i0 ? chainSteps(chainPath(L.ccw, i0, P.N)) : []]);
+        if (st.spB) chains.push([pink, i0 ? chainSteps(chainPath(L.cw, i0, P.N)) : []]);
         // 나선 수로 각도 읽기(나선을 세는 까닭)
         const r = fams.length === 2 ? readAngle(st.deg, fams.map(k => [k, famSide(k)])) : null, f = r && fmtRange(r);
-        html += '<div class="spiral-note"><p><b>옅은 선</b>: 씨앗마다 바깥쪽에서 <b>가장 가까운 씨앗</b>을 시계 방향 쪽(' + pink + ')과 반대쪽(' + blue + ')에 하나씩 이었어요. 나선은 이렇게 이웃끼리 이은 줄이고, 색은 나선이 <b>감기는 방향</b>이에요.</p>' +
+        html += '<div class="spiral-note"><p><b>가는 선</b>: 씨앗마다 바깥쪽에서 <b>가장 가까운 씨앗</b>을 이었어요. 시계 방향 쪽 이웃과 이은 선은 ' + pink + ', 반대쪽 이웃과 이은 선은 ' + blue + '이에요. 나선은 이렇게 이웃끼리 이은 줄이고, 색은 나선이 <b>감기는 방향</b>이에요.' +
+          (st.spA && st.spB ? ' 두 색을 함께 켜면 두 무리가 엇갈려 그물처럼 보여요. 한 색씩 켜면 나선이 잘 보여요.' : '') + '</p>' +
+          (isGold(st.deg) ? '<p><b>씨앗 수에 따라 달라져요</b>: 씨앗이 많을수록 바깥에서 세는 나선 수가 커지고, 나선이 기운 정도도 달라져요. <a href="#intro">들어가며</a> 그림은 씨앗 500개라서 파랑 34개, 분홍 55개예요. 씨앗 수를 500으로 맞추면 바깥쪽은 같은 나선이 돼요.</p>' : '') +
           (f ? '<p><b>나선을 세는 까닭</b>: ' + pink + ' ' + r.lo.k + '개는 ' + r.lo.k + '번째 뒤 씨앗이 ' + r.lo.p + '바퀴를 조금 넘게 돌았다는 뜻, ' +
             blue + ' ' + r.hi.k + '개는 ' + r.hi.k + '번째 뒤 씨앗이 ' + r.hi.p + '바퀴에 조금 못 미쳤다는 뜻이에요. 그래서 나선 수만 알아도 각도가 <b>' + f.lo + ' ~ ' + f.hi + '</b> 사이라는 것을 알 수 있어요(<a href="#m-read">수학 이야기 4</a>).</p>' : '') +
-          '<p><b>굵은 선</b>: 흰 점 씨앗에서 옅은 선을 그대로 따라 바깥으로 간 나선 하나씩이에요.' +
-          (a.length > 1 || b.length > 1
-            ? ' 선이 살짝 꺾이는 곳마다 몇 번째 뒤 씨앗과 이어지는지가 커져요. ' + blue + '은 ' + a.join(' → ') + '번째 뒤, ' + pink + '은 ' + b.join(' → ') + '번째 뒤 씨앗이에요. 까닭은 <a href="#m-fib">수학 이야기 3</a>에 있어요.'
+          '<p><b>굵은 선</b>: 흰 점 씨앗에서 가는 선을 그대로 따라 바깥으로 간 나선 하나예요.' +
+          (chains.some(([, ks]) => ks.length > 1)
+            ? ' 선이 살짝 꺾이는 곳마다 몇 번째 뒤 씨앗과 이어지는지가 커져요. ' + chains.map(([c, ks]) => c + '은 ' + ks.join(' → ') + '번째 뒤').join(', ') + ' 씨앗이에요. 까닭은 <a href="#m-fib">수학 이야기 3</a>에 있어요.'
             : '') + '</p></div>';
       }
       if (st.spiral > 0) {
@@ -714,7 +740,8 @@
     backBtn.addEventListener('click', () => stepAnim(-1));
     fwdBtn.addEventListener('click', () => stepAnim(1));
     speedBtns.forEach(b => b.addEventListener('click', () => { st.speed = parseFloat(b.dataset.speed); syncPlayer(); }));
-    spiralBtn.addEventListener('click', () => setSpiral(st.spiral ? 0 : -1));
+    spABtn.addEventListener('click', () => toggleSide('spA'));
+    spBBtn.addEventListener('click', () => toggleSide('spB'));
     bigBtn.addEventListener('click', () => setBig(!st.big));
     pickBtn.addEventListener('click', () => setPick(!st.pick));
     cv.addEventListener('pointerdown', e => {

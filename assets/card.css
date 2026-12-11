@@ -331,6 +331,10 @@ input[type="range"]:disabled { opacity: .4; cursor: default; }
 
 .tool-list { display: flex; flex-direction: column; gap: 8px; }
 .tool-list .tool-btn { justify-content: flex-start; width: 100%; }
+/* 두 단추를 한 줄에(파란·분홍 나선 보기, 2026-12-11) */
+.tool-pair { display: flex; gap: 8px; }
+.tool-list .tool-pair .tool-btn { flex: 1 1 0; width: auto; min-width: 0; }
+.tool-btn .dot { display: inline-block; flex: none; width: 11px; height: 11px; border-radius: 50%; }
 
 .readout {
   margin-top: 10px;

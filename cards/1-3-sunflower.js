@@ -312,7 +312,7 @@
   const Sun = (function () {
     const cv = $('#sun-canvas'), status = $('#sun-status'), readout = $('#sun-readout');
     const slider = $('#sun-angle'), out = $('#sun-angle-out'), turnOut = $('#sun-turn-out');
-    const nSlider = $('#sun-n'), nOut = $('#sun-n-out');
+    const nSlider = $('#sun-n'), nOut = $('#sun-n-out'), nNum = $('#sun-n-num'), nPresets = $$('#sun-n-presets [data-n]');
     const playBtn = $('#sun-play'), bigBtn = $('#sun-big'), pickBtn = $('#sun-pick');
     const player = $('#sun-player'), backBtn = $('#sun-back'), fwdBtn = $('#sun-fwd'), numIn = $('#sun-angle-num');
     const speedBtns = $$('[data-speed]', player), endBtn = $('#sun-end'), orderBtns = $$('#try-angle [data-order]'), legend = $('#sun-legend');
@@ -357,6 +357,11 @@
       st.deg = clamp(d, 0, 180);
       stopAnim();
       recompute(); update();
+    }
+    // 씨앗 수: 조절바, 직접 넣기(20~10000 아무 정수), 대표 씨앗 수 단추(2026-12-11 선생님: "입력해서 갯수 정할 수도 있게")
+    function setN(v) {
+      st.N = clamp(Math.round(v), 20, 10000);
+      stopAnim(); recompute(); update();
     }
     function setSpiral(k) { st.spiral = k; if (k) st.spA = st.spB = false; update(); }
     function toggleSide(side) {
@@ -654,6 +659,8 @@
       spABtn.setAttribute('aria-pressed', String(st.spA));
       spBBtn.setAttribute('aria-pressed', String(st.spB));
       nSlider.value = st.N; nOut.textContent = st.N;
+      if (document.activeElement !== nNum) nNum.value = st.N;
+      nPresets.forEach(b => b.setAttribute('aria-pressed', String(parseInt(b.dataset.n, 10) === st.N)));
       bigBtn.setAttribute('aria-pressed', String(st.big));
       pickBtn.setAttribute('aria-pressed', String(st.pick));
       cv.classList.toggle('is-pick', st.pick);
@@ -719,10 +726,18 @@
     $$('.fine-btns [data-d]').forEach(b => b.addEventListener('click', () => {
       setDeg(Math.round((st.deg + parseFloat(b.dataset.d)) * 100) / 100);
     }));
-    nSlider.addEventListener('input', () => { st.N = parseInt(nSlider.value, 10); stopAnim(); recompute(); update(); });
+    nSlider.addEventListener('input', () => setN(parseInt(nSlider.value, 10)));
+    nNum.addEventListener('change', () => {
+      const v = parseFloat(nNum.value);
+      if (isFinite(v)) setN(v); else update();
+      nNum.value = st.N;   // 범위 밖(예: 5, 99999)이나 빈칸이면 실제로 쓴 값(20, 10000)을 바로 보여 준다
+    });
+    nNum.addEventListener('blur', () => { nNum.value = st.N; });
+    nPresets.forEach(b => b.addEventListener('click', () => setN(parseInt(b.dataset.n, 10))));
     numIn.addEventListener('change', () => {
       const v = parseFloat(numIn.value);
       if (isFinite(v)) setDeg(Math.round(v * 100) / 100); else update();
+      numIn.value = st.deg.toFixed(2);   // 범위 밖(예: 200°)이면 실제로 쓴 값(180°)을 바로 보여 준다
     });
     numIn.addEventListener('blur', () => { numIn.value = st.deg.toFixed(2); });
     playBtn.addEventListener('click', () => {
